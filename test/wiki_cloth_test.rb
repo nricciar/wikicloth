@@ -444,6 +444,16 @@ EOS
     assert_equal data, "\n<p>A\n</p>\n<p><pre> B\n</pre>\n</p>\n\n\n\n<p>C</p>"
   end
 
+  test "pre keeps lines before a whitespace-only line" do
+    wiki = WikiCloth::Parser.new(:data => " missing text\n \n")
+    assert wiki.to_html.include?("<pre> missing text\n \n</pre>")
+  end
+
+  test "pre only strips blank lines at the start" do
+    wiki = WikiCloth::Parser.new(:data => "<pre>  \nfirst\n\nlast</pre>")
+    assert wiki.to_html.include?("<pre>first\n\nlast</pre>")
+  end
+
   test "pre at eof" do
     wiki = WikiCloth::WikiCloth.new({:data => "A\n B\n"})
     data = wiki.render

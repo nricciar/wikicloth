@@ -56,7 +56,7 @@ class WikiBuffer::HTMLElement < WikiBuffer
 
     if ESCAPED_TAGS.include?(self.element_name)
       # remove empty first line
-      self.element_content = $1 if self.element_content =~ /^\s*\n(.*)$/m
+      self.element_content = $1 if self.element_content =~ /\A\s*\n(.*)$/m
       # escape all html inside this element
       self.element_content = self.element_content.gsub('<','&lt;').gsub('>','&gt;')
       # hack to fix <code><nowiki> nested mess
