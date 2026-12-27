@@ -103,6 +103,7 @@ class WikiBuffer::Table < WikiBuffer
   end
 
   def new_char()
+    cell_separator = @check_cell_data == 1 && current_char == "|"
     if @check_cell_data == 1
       case
       when current_char != '|' && @start_caption == false && (self.rows[-1][-1].nil? || self.rows[-1][-1][:style].blank?)
@@ -118,9 +119,9 @@ class WikiBuffer::Table < WikiBuffer
 
     case
     # Next table cell in row (TD)
-    when current_char == "|" && (previous_char == "\n" || previous_char == "|") && @in_quotes == false
+    when current_char == "|" && (previous_char == "\n" || cell_separator) && @in_quotes == false
       self.data.chop! if self.data[-1,1] == "|"
-      self.next_cell() unless self.data.blank? && previous_char == "|"
+      self.next_cell()
       self.data = ""
 
     # Next table cell in row (TH)

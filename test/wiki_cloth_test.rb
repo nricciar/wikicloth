@@ -72,6 +72,12 @@ class WikiClothTest < Test::Unit::TestCase
     assert data.include?("/images/test.jpg")
   end
 
+  test "empty inline table cells preserve column positions" do
+    wiki = WikiParser.new(:data => "{|\n| A1 ||    || A3\n|-\n|B1||||B3\n|-\n|||C2||\n|}")
+    cells = wiki.to_html.scan(/<td>(.*?)<\/td>/m).flatten.map(&:strip)
+    assert_equal ["A1", "", "A3", "B1", "", "B3", "", "C2", ""], cells
+  end
+
   test "wiki table attributes without quotes" do
     wiki = WikiParser.new(:data => "{| width=\"95%\"
 !colspan=2 style=\"background-color:#ffebac;\"|Heading
