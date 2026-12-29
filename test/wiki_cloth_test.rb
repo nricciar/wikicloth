@@ -94,6 +94,20 @@ class WikiClothTest < Test::Unit::TestCase
     assert data.include?("world")
   end
 
+  test "link directly after table attributes stays in the content" do
+    wiki = WikiParser.new(:data => "{|\n|+class=\"cap\"|[[Rome]]\n|-\n!class=\"head\"|[[Paris]]\n|-\n|class=\"cell\"|[[London]]||[[Oslo]]\n|}")
+    data = wiki.to_html
+    assert_match(/<caption class="cap"><a [^>]*>Rome<\/a><\/caption>/, data)
+    assert_match(/<th class="head">\s*<a [^>]*>Paris<\/a>\s*<\/th>/, data)
+    assert_match(/<td class="cell">\s*<a [^>]*>London<\/a>\s*<\/td>/, data)
+    assert_match(/<td>\s*<a [^>]*>Oslo<\/a>\s*<\/td>/, data)
+  end
+
+  test "link directly after a double pipe at the start of a line stays in the cell" do
+    wiki = WikiParser.new(:data => "{|\n|Name\n||[[Paris]]\n|}")
+    assert_match(/<td>\s*<a [^>]*>Paris<\/a>\s*<\/td>/, wiki.to_html)
+  end
+
   test "nested bold/italic markup" do
     wiki = WikiParser.new(:data => "''Mars goes around the Sun once in a Martian '''year''', or 1.88 Earth '''years'''.''")
     data = wiki.to_html
