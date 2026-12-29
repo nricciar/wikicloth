@@ -120,15 +120,9 @@ class WikiClothTest < Test::Unit::TestCase
     assert data.include?("<i>Mars goes around the Sun once in a Martian <b>year</b>, or 1.88 Earth <b>years</b>.</i>")
   end
 
-  test "google charts math tag" do
-    wiki = WikiParser.new(:data => "<math>1+1=2</math>", :math_formatter => :google)
-    data = wiki.to_html
-    assert data.include?("https://chart.googleapis.com/chart")
-  end
-
-  test "math tag escapes markup in google charts url" do
-    wiki = WikiParser.new(:data => "<math>1+1=2</math>", :math_formatter => :google)
-    assert wiki.to_html.include?("chl=1%2B1%3D2\"")
+  test "math tag without blahtex" do
+    wiki = WikiParser.new(:data => "<math>1+1=2</math>", :blahtex_path => "/nonexistent")
+    assert wiki.to_html.include?("<span class=\"math\">\\(1+1=2\\)</span>")
   end
 
   test "urlencode" do
@@ -175,6 +169,14 @@ class WikiClothTest < Test::Unit::TestCase
     wiki = WikiParser.new(:data => "{{plural:14/2-6|is|are}}")
     data = wiki.to_html
     assert data =~ /is/
+  end
+
+  test "ifexpr parser function" do
+    { "1 > 2" => "no", "2 > 1" => "yes", "1 < 2" => "yes", "2 = 2" => "yes", "2 != 2" => "no",
+      "0" => "no", "3 - 3" => "no", "5" => "yes", "nonsense" => "no", "" => "no" }.each do |expr,expected|
+      wiki = WikiParser.new(:data => "{{#ifexpr:#{expr}|yes|no}}\n")
+      assert_equal "<p>#{expected}</p>", wiki.to_html.strip, expr
+    end
   end
 
   test "parser functions on multiple lines" do

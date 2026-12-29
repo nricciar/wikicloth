@@ -26,17 +26,15 @@ class WikiBuffer::Table < WikiBuffer
 
   def to_html
     row_count = 0
-    ret = "<table" + (params[0].blank? ? "" : " #{params[0].strip}") + ">"
-    ret += "<caption" + (self.table_caption_attributes.blank? ? "" : " #{table_caption_attributes.strip}") + 
+    ret = "<table" + Sanitizer.wiki_attributes(params[0]) + ">"
+    ret += "<caption" + Sanitizer.wiki_attributes(self.table_caption_attributes) +
 	">#{table_caption.strip}</caption>" unless self.table_caption.blank?
     for row in rows
       row_count += 1
       unless row.empty?
-        ret += "<tr" + (params[row_count].nil? || params[row_count].blank? ? "" : " #{params[row_count].strip}") + ">"
+        ret += "<tr" + Sanitizer.wiki_attributes(params[row_count]) + ">"
         for cell in row
-            cell_attributes = cell[:style].blank? ? "" : parse_attributes(cell[:style].strip).collect { |k,v| "#{k}=\"#{v}\"" }.join(" ")
-            cell_attributes = cell_attributes.blank? ? "" : " #{cell_attributes}"
-            ret += "<#{cell[:type]}#{cell_attributes}>\n#{cell[:value].strip}\n</#{cell[:type]}>"
+            ret += "<#{cell[:type]}#{Sanitizer.wiki_attributes(cell[:style])}>\n#{cell[:value].strip}\n</#{cell[:type]}>"
         end
         ret += "</tr>"
       end
@@ -45,35 +43,6 @@ class WikiBuffer::Table < WikiBuffer
   end
 
   protected
-  def parse_attributes(data)
-    attribute_name = nil
-    in_quotes = false
-    quote_type = nil
-    ret = {}
-    d = ""
-    prev_char = nil
-
-    for char in data.each_char
-      case
-      when char == "=" && attribute_name.nil? && in_quotes == false
-        attribute_name = d.strip
-        d = ""
-      when (char == '"' || char == "'") && in_quotes == false && !attribute_name.nil?
-        in_quotes = true
-        quote_type = char
-      when (char == quote_type && in_quotes == true && prev_char != '\\') || (char == ' ' && in_quotes == false && !d.blank?)
-        ret[attribute_name] = d if WikiBuffer::HTMLElement::ALLOWED_ATTRIBUTES.include?(attribute_name)
-        attribute_name = nil
-        in_quotes = false
-        d = ""
-      else
-        prev_char = char
-        d += char
-      end
-    end
-    ret
-  end
-
   def rows=(val)
     @rows = val
   end

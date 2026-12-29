@@ -32,4 +32,4 @@ en:
   lua disabled: "Lua extension not configured"
   max lines of code: "Maximum lines of code limit reached"
   recursion limit reached: "Recursion limit reached"
-  unknown error on line: "Unknown error on line %{line} row %{row}: %{tree}"
+  expansion limit reached: "Page expansion limit reached"
