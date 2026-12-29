@@ -30,6 +30,12 @@ module ExtendedString
     self.gsub(/\W+/, '-').gsub(/^-+/,'').gsub(/-+$/,'').downcase
   end
 
+  # percent-encode everything except RFC 2396 unreserved characters
+  # (replaces URI.escape, which was removed in ruby 3.0)
+  def uri_escape
+    self.gsub(/[^\-_.!~*'()a-zA-Z\d]/) { |c| c.bytes.map { |b| "%%%02X" % b }.join }
+  end
+
   if defined? Rinku
     def auto_link
       Rinku.auto_link(to_s)
@@ -38,6 +44,8 @@ module ExtendedString
     def auto_link
       doc = Nokogiri::HTML::DocumentFragment.parse(to_s)
       doc.xpath(".//text()").each do |node|
+        # skip text already inside a link, links can not be nested
+        next if node.ancestors.any? { |parent| parent.name == "a" }
         autolink = Twitter::TwitterText::Autolink.auto_link_urls(node.to_s, :suppress_no_follow => true, :target_blank => false)
         autolink = HTMLEntities.new.decode(autolink) if node.parent.name == "pre"
         node.replace autolink

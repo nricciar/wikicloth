@@ -9,7 +9,7 @@ module WikiCloth
       blahtex_png_path = @options[:blahtex_png_path] || '/tmp'
       blahtex_options = @options[:blahtex_options] || '--texvc-compatible-commands --mathml-version-1-fonts --disallow-plane-1 --spacing strict'
 
-      if File.exists?(blahtex_path) && @options[:math_formatter] != :google
+      if File.exist?(blahtex_path) && @options[:math_formatter] != :google
         begin
           # pass tex markup to blahtex
           response = IO.popen("#{blahtex_path} #{blahtex_options} --png --mathml --png-directory #{blahtex_png_path}","w+") do |pipe|
@@ -34,7 +34,7 @@ module WikiCloth
         end
       else
         # if blahtex does not exist fallback to google charts api
-        encoded_string = URI.escape(buffer.element_content, Regexp.new("[^#{URI::PATTERN::UNRESERVED}]"))
+        encoded_string = buffer.element_content.uri_escape
         "<img src=\"https://chart.googleapis.com/chart?cht=tx&chl=#{encoded_string}\" />"
       end
     end
