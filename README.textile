@@ -1,4 +1,4 @@
-h1. WikiCloth "!https://api.travis-ci.org/nricciar/wikicloth.png!":https://travis-ci.org/nricciar/wikicloth
+h1. WikiCloth "!https://github.com/nricciar/wikicloth/actions/workflows/ci.yml/badge.svg!":https://github.com/nricciar/wikicloth/actions/workflows/ci.yml
 
 Ruby implementation of the MediaWiki markup language.
 

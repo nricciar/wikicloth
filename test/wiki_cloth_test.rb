@@ -61,6 +61,15 @@ class WikiClothTest < Test::Unit::TestCase
     assert_equal "\n<p><div>&amp; &gt;</div><pre>&amp; &lt;</pre> <a href=\"https://github.com/repo/README.md\">https://github.com/repo/README.md</a> &gt; &amp;</p>", data
   end
 
+  test "autolinking should not nest links" do
+    wiki = WikiCloth::Parser.new(:data => "[http://www.google.com] [http://www.google.com see ''http://example.com''] http://example.org")
+    data = wiki.to_html
+    assert data.include?("<a href=\"http://www.google.com\" target=\"_blank\">http://www.google.com</a>")
+    assert data.include?("<a href=\"http://www.google.com\" target=\"_blank\">see <i>http://example.com</i></a>")
+    assert data.include?("<a href=\"http://example.org\">http://example.org</a>")
+    assert_equal 3, data.scan("<a ").size
+  end
+
   test "image url override" do
     wiki = WikiCloth::Parser.new(:data => "[[Image:test.jpg]]")
     data = wiki.to_html
@@ -70,6 +79,12 @@ class WikiClothTest < Test::Unit::TestCase
     wiki = WikiParser.new(:data => "[[Image:test.jpg]]")
     data = wiki.to_html
     assert data.include?("/images/test.jpg")
+  end
+
+  test "empty inline table cells preserve column positions" do
+    wiki = WikiParser.new(:data => "{|\n| A1 ||    || A3\n|-\n|B1||||B3\n|-\n|||C2||\n|}")
+    cells = wiki.to_html.scan(/<td>(.*?)<\/td>/m).flatten.map(&:strip)
+    assert_equal ["A1", "", "A3", "B1", "", "B3", "", "C2", ""], cells
   end
 
   test "wiki table attributes without quotes" do
@@ -85,6 +100,20 @@ class WikiClothTest < Test::Unit::TestCase
     assert data.include?("world")
   end
 
+  test "link directly after table attributes stays in the content" do
+    wiki = WikiParser.new(:data => "{|\n|+class=\"cap\"|[[Rome]]\n|-\n!class=\"head\"|[[Paris]]\n|-\n|class=\"cell\"|[[London]]||[[Oslo]]\n|}")
+    data = wiki.to_html
+    assert_match(/<caption class="cap"><a [^>]*>Rome<\/a><\/caption>/, data)
+    assert_match(/<th class="head">\s*<a [^>]*>Paris<\/a>\s*<\/th>/, data)
+    assert_match(/<td class="cell">\s*<a [^>]*>London<\/a>\s*<\/td>/, data)
+    assert_match(/<td>\s*<a [^>]*>Oslo<\/a>\s*<\/td>/, data)
+  end
+
+  test "link directly after a double pipe at the start of a line stays in the cell" do
+    wiki = WikiParser.new(:data => "{|\n|Name\n||[[Paris]]\n|}")
+    assert_match(/<td>\s*<a [^>]*>Paris<\/a>\s*<\/td>/, wiki.to_html)
+  end
+
   test "nested bold/italic markup" do
     wiki = WikiParser.new(:data => "''Mars goes around the Sun once in a Martian '''year''', or 1.88 Earth '''years'''.''")
     data = wiki.to_html
@@ -95,6 +124,26 @@ class WikiClothTest < Test::Unit::TestCase
     wiki = WikiParser.new(:data => "<math>1+1=2</math>", :math_formatter => :google)
     data = wiki.to_html
     assert data.include?("https://chart.googleapis.com/chart")
+  end
+
+  test "math tag escapes markup in google charts url" do
+    wiki = WikiParser.new(:data => "<math>1+1=2</math>", :math_formatter => :google)
+    assert wiki.to_html.include?("chl=1%2B1%3D2\"")
+  end
+
+  test "urlencode" do
+    wiki = WikiCloth::Parser.new(:data => "{{urlencode:a b&c/\u00e9-_.!~*()}}")
+    assert wiki.to_html.include?("a%20b%26c%2F%C3%A9-_.!~*()")
+  end
+
+  test "source tag without a highlighter" do
+    wiki = WikiCloth::Parser.new(:data => "<source lang=\"ruby\">puts 1</source>", :highlight_path => "/nonexistent")
+    assert wiki.to_html =~ /<pre>.*puts.*<\/pre>/m
+  end
+
+  test "custom external_link handler with no link text" do
+    wiki = WikiParser.new(:data => "[http://www.google.com]")
+    assert wiki.to_html.include?("<a href=\"http://www.google.com\" target=\"_blank\" class=\"exlink\">")
   end
 
   test "uc lc ucfirst lcfirst" do

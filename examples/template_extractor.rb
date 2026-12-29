@@ -16,7 +16,7 @@
 # This file takes two arguments: filename, and template name
 # ex: ./template_extractor test.wiki "Infobox person"
 #
-require File.join(File.dirname(__FILE__),'../init.rb')
+require_relative '../init'
 require 'json'
 
 class TemplateExtractor < WikiCloth::Parser
@@ -41,8 +41,14 @@ class TemplateExtractor < WikiCloth::Parser
 
   include_resource do |resource,options|
     data = {}
+    position = 0
     options.each do |opt|
-      data[opt[:name]] = opt[:value]
+      if opt.is_a?(Hash)
+        data[opt[:name]] = opt[:value]
+      else
+        # unnamed options are plain strings, number them like mediawiki does
+        data[(position += 1).to_s] = opt
+      end
     end
     @templates << { :name => resource, :data => data }
     ""
@@ -51,7 +57,7 @@ class TemplateExtractor < WikiCloth::Parser
 end
 
 wiki_data = ""
-if ARGV[0] && File.exists?(ARGV[0])
+if ARGV[0] && File.exist?(ARGV[0])
   wiki_data = File.read(ARGV[0])
 else
   wiki_data = <<END_OF_DOC
