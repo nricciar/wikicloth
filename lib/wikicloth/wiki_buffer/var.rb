@@ -1,6 +1,5 @@
 require 'expression_parser'
 require 'digest/md5'
-require 'uri'
 
 module WikiCloth
 
@@ -167,7 +166,7 @@ class WikiBuffer::Var < WikiBuffer
       @options[:params][params.first] = params[1]
       ""
     when "urlencode"
-      URI.escape(params.first, Regexp.new("[^#{URI::PATTERN::UNRESERVED}]"))
+      params.first.uri_escape
     when "lc"
       params.first.downcase
     when "uc"

@@ -61,6 +61,15 @@ class WikiClothTest < Test::Unit::TestCase
     assert_equal "\n<p><div>&amp; &gt;</div><pre>&amp; &lt;</pre> <a href=\"https://github.com/repo/README.md\">https://github.com/repo/README.md</a> &gt; &amp;</p>", data
   end
 
+  test "autolinking should not nest links" do
+    wiki = WikiCloth::Parser.new(:data => "[http://www.google.com] [http://www.google.com see ''http://example.com''] http://example.org")
+    data = wiki.to_html
+    assert data.include?("<a href=\"http://www.google.com\" target=\"_blank\">http://www.google.com</a>")
+    assert data.include?("<a href=\"http://www.google.com\" target=\"_blank\">see <i>http://example.com</i></a>")
+    assert data.include?("<a href=\"http://example.org\">http://example.org</a>")
+    assert_equal 3, data.scan("<a ").size
+  end
+
   test "image url override" do
     wiki = WikiCloth::Parser.new(:data => "[[Image:test.jpg]]")
     data = wiki.to_html
@@ -95,6 +104,26 @@ class WikiClothTest < Test::Unit::TestCase
     wiki = WikiParser.new(:data => "<math>1+1=2</math>", :math_formatter => :google)
     data = wiki.to_html
     assert data.include?("https://chart.googleapis.com/chart")
+  end
+
+  test "math tag escapes markup in google charts url" do
+    wiki = WikiParser.new(:data => "<math>1+1=2</math>", :math_formatter => :google)
+    assert wiki.to_html.include?("chl=1%2B1%3D2\"")
+  end
+
+  test "urlencode" do
+    wiki = WikiCloth::Parser.new(:data => "{{urlencode:a b&c/\u00e9-_.!~*()}}")
+    assert wiki.to_html.include?("a%20b%26c%2F%C3%A9-_.!~*()")
+  end
+
+  test "source tag without a highlighter" do
+    wiki = WikiCloth::Parser.new(:data => "<source lang=\"ruby\">puts 1</source>", :highlight_path => "/nonexistent")
+    assert wiki.to_html =~ /<pre>.*puts.*<\/pre>/m
+  end
+
+  test "custom external_link handler with no link text" do
+    wiki = WikiParser.new(:data => "[http://www.google.com]")
+    assert wiki.to_html.include?("<a href=\"http://www.google.com\" target=\"_blank\" class=\"exlink\">")
   end
 
   test "uc lc ucfirst lcfirst" do

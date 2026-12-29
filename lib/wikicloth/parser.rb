@@ -40,7 +40,7 @@ module WikiCloth
       end
 
       def external_link(&block)
-	self.send :define_method, 'external_link' do |url,text|
+	self.send :define_method, 'external_link' do |url,text=""|
 	  self.instance_exec(url,text,&block)
 	end
       end

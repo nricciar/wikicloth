@@ -24,6 +24,9 @@ spec = Gem::Specification.new do |s|
   s.add_dependency 'twitter-text', '>= 2.1'
   s.add_dependency 'nokogiri'
   s.add_dependency 'htmlentities'
+  s.add_dependency 'rexml'
+  # twitter-text 3.1.0 fails to load with json 3
+  s.add_dependency 'json', '< 3'
   s.add_development_dependency 'test-unit'
   s.add_development_dependency 'activesupport'
   s.add_development_dependency 'i18n'
