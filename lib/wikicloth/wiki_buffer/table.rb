@@ -102,16 +102,27 @@ class WikiBuffer::Table < WikiBuffer
     end
   end
 
+  # A single pipe ends the attributes. Links are added to data as a whole
+  # without passing through new_char, so data may have grown since the pipe.
+  def attributes_ended?
+    current_char != '|' || self.data.length > @attributes_length
+  end
+
+  # Remove the attributes from data, leaving any content added after the pipe
+  def take_attributes()
+    attributes = self.data[0, @attributes_length]
+    self.data = self.data[@attributes_length..-1]
+    attributes
+  end
+
   def new_char()
     if @check_cell_data == 1
       case
-      when current_char != '|' && @start_caption == false && (self.rows[-1][-1].nil? || self.rows[-1][-1][:style].blank?)
+      when attributes_ended? && @start_caption == false && (self.rows[-1][-1].nil? || self.rows[-1][-1][:style].blank?)
         self.next_cell() if self.rows[-1][-1].nil?
-        self.rows[-1][-1][:style] = self.data
-        self.data = ""
-      when current_char != '|' && @start_caption == true && self.table_caption_attributes.blank?
-        self.table_caption_attributes = self.data
-        self.data = ""
+        self.rows[-1][-1][:style] = take_attributes()
+      when attributes_ended? && @start_caption == true && self.table_caption_attributes.blank?
+        self.table_caption_attributes = take_attributes()
       end
       @check_cell_data = 0
     end
@@ -144,6 +155,7 @@ class WikiBuffer::Table < WikiBuffer
     # Table cell might have attributes
     when current_char == '|' && previous_char != "\n" && @in_quotes == false
       @check_cell_data = 1 unless @start_table
+      @attributes_length = self.data.length
 
     # End table caption
     when current_char == "\n" && @start_caption == true && @in_quotes == false
