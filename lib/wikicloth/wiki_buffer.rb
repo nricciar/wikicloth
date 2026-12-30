@@ -444,95 +444,105 @@ class WikiBuffer
     ret + "\n"
   end
 
-  # First colon that separates a definition term from its description.
-  # Colons inside links, urls, templates or html are left alone.
-  def definition_list_colon_index(content)
+  # First colon that splits "; term : definition". Links and templates are
+  # already HTML here, and bare URLs are not autolinked yet. A plain "<" or
+  # an unmatched opener is literal text.
+  def definition_list_colon_index(text)
     i = 0
-    tag_stack = []
-    while i < content.length
-      if content[i,4] == '<!--'
-        close = content.index('-->', i + 4)
-        i = close ? close + 3 : content.length
-        next
-      end
-
-      if content[i,1] == '<'
-        tag_end = html_tag_end(content, i)
-        tag = content[i..tag_end]
-        name = tag[/\A<\/?\s*([A-Za-z][A-Za-z0-9:-]*)/, 1]
-        if name
-          name = name.downcase
-          if tag[1,1] == '/'
-            tag_stack.pop if tag_stack[-1] == name
-          elsif tag !~ /\/\s*>\z/ && !VOID_HTML_TAGS.include?(name)
-            tag_stack << name
+    while i < text.length
+      if text[i] == '<'
+        tag_end = definition_list_tag_end(text, i)
+        if tag_end
+          tag = text[i..tag_end]
+          i = tag_end + 1
+          name = tag[/\A<\s*([A-Za-z][A-Za-z0-9:-]*)/, 1]
+          if name && tag[1] != '/' && tag !~ /\/\s*>\z/
+            close_end = definition_list_close_end(text, i, name)
+            i = close_end + 1 if close_end
           end
+          next
         end
-        i = tag_end + 1
+      end
+
+      url_end = definition_list_url_end(text, i)
+      if url_end
+        i = url_end
         next
       end
 
-      if tag_stack.empty?
-        if content[i,2] == '[['
-          close = content.index(']]', i + 2)
-          i = close ? close + 2 : content.length
-          next
-        elsif content[i,2] == '{{'
-          i = skip_nested_markup(content, i, '{{', '}}')
-          next
-        elsif content[i,1] == '['
-          close = content.index(']', i + 1)
-          i = close ? close + 1 : content.length
-          next
-        elsif content[i..-1] =~ /\A(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|mailto:)[^\s<]*/i
-          i += $&.length
-          next
-        elsif content[i,1] == ':'
-          return i
-        end
-      end
-
+      return i if text[i] == ':'
       i += 1
     end
     nil
   end
 
-  def html_tag_end(content, start)
+  def definition_list_tag_end(text, start)
+    nxt = text[start + 1]
+    return nil unless nxt && nxt =~ /[A-Za-z\/]/
     i = start + 1
     quote = nil
-    while i < content.length
-      char = content[i,1]
+    while i < text.length
+      char = text[i]
       if quote
         quote = nil if char == quote
       elsif char == '"' || char == "'"
         quote = char
       elsif char == '>'
         return i
+      elsif char == '<'
+        return nil
       end
       i += 1
     end
-    content.length - 1
+    nil
   end
 
-  def skip_nested_markup(content, start, open, close)
-    depth = 0
+  def definition_list_close_end(text, start, name)
+    depth = 1
     i = start
-    while i < content.length
-      if content[i, open.length] == open
-        depth += 1
-        i += open.length
-      elsif content[i, close.length] == close
-        depth -= 1
-        i += close.length
-        return i if depth == 0
-      else
-        i += 1
+    wanted = name.downcase
+    while i < text.length
+      if text[i] == '<'
+        tag_end = definition_list_tag_end(text, i)
+        if tag_end
+          tag = text[i..tag_end]
+          tag_name = tag[/\A<\/?\s*([A-Za-z][A-Za-z0-9:-]*)/, 1]
+          if tag_name && tag_name.downcase == wanted
+            if tag[1] == '/'
+              depth -= 1
+              return tag_end if depth == 0
+            elsif tag !~ /\/\s*>\z/
+              depth += 1
+            end
+          end
+          i = tag_end + 1
+          next
+        end
       end
+      i += 1
     end
-    content.length
+    nil
   end
 
-  VOID_HTML_TAGS = ['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr']
+  def definition_list_url_end(text, start)
+    return nil if start > 0 && text[start - 1] =~ /[A-Za-z0-9]/
+    i = start
+    return nil unless text[i] =~ /[A-Za-z]/
+    i += 1
+    i += 1 while i < text.length && text[i] =~ /[A-Za-z0-9+.-]/
+    if text[i, 3] == '://'
+      i += 3
+    elsif text[start, 7].downcase == 'mailto:' && text[start + 7] && text[start + 7] != ' '
+      i = start + 7
+    else
+      return nil
+    end
+    body = i
+    i += 1 while i < text.length && text[i] != ' ' && text[i] != "\t" && text[i] != '<'
+    return nil if i == body
+    i -= 1 if text[i - 1] == ':'
+    i
+  end
 
   def list_tag_for(tag)
     case tag
