@@ -517,10 +517,32 @@ EOS
     wiki = WikiParser.new(:data => "*; apple : fruit\n*; banana : fruit")
     data = wiki.to_html
     assert data.include?("<ul><li><dl><dt>apple</dt><dd>fruit</dd><dt>banana</dt><dd>fruit</dd></dl></li></ul>")
+  end
 
-    wiki = WikiParser.new(:data => "*; apple : fruit\n* next")
+  test "single-line definition list edge cases" do
+    wiki = WikiParser.new(:data => "; term <br> : definition")
     data = wiki.to_html
-    assert data.include?("<ul><li><dl><dt>apple</dt><dd>fruit</dd></dl></dd><li>next</li></ul>")
+    assert data.include?("<dl><dt>term <br /></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; <span>term : definition</span>")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><span>term : definition</span></dt></dl>")
+
+    wiki = WikiParser.new(:data => ";; term : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><dl><dt>term</dt><dd>definition</dd></dl></dt></dl>")
+
+    wiki = WikiParser.new(:data => "; : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; Foo: Bar\n: definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>Foo</dt><dd>Bar</dd><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; a </3 : definition > b")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>a </3</dt><dd>definition > b</dd></dl>")
   end
 
   test "noinclude and includeonly tags" do

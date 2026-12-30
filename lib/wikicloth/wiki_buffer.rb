@@ -445,29 +445,42 @@ class WikiBuffer
   end
 
   # First colon that splits "; term : definition". Links and templates are
-  # already HTML here, and bare URLs are not autolinked yet. A plain "<" or
-  # an unmatched opener is literal text.
+  # already HTML here, and bare URLs are not autolinked yet. A plain "<",
+  # "</" plus a non-letter, a void tag, or an unmatched opener is text.
+  DEFINITION_LIST_TAG = /\G<\/?[A-Za-z](?:[^>"'<]|"[^"]*"|'[^']*')*>/
+  DEFINITION_LIST_URL = /\G(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|mailto:(?=\S))[^\s<]+/i
+  DEFINITION_LIST_VOID = /\A(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)\z/i
+
   def definition_list_colon_index(text)
     i = 0
+    missing_close = {}
     while i < text.length
-      if text[i] == '<'
-        tag_end = definition_list_tag_end(text, i)
-        if tag_end
-          tag = text[i..tag_end]
-          i = tag_end + 1
-          name = tag[/\A<\s*([A-Za-z][A-Za-z0-9:-]*)/, 1]
-          if name && tag[1] != '/' && tag !~ /\/\s*>\z/
-            close_end = definition_list_close_end(text, i, name)
-            i = close_end + 1 if close_end
+      tag = text[i] == '<' ? text[i..-1][DEFINITION_LIST_TAG] : nil
+      if tag
+        i += tag.size
+        name = tag[/\A<\/?([A-Za-z][\w:-]*)/, 1]
+        if tag[1] != '/' && tag !~ /\/\s*>\z/ && name !~ DEFINITION_LIST_VOID
+          key = name.downcase
+          unless missing_close[key]
+            close_at = definition_list_close_end(text, i, key)
+            close_at ? i = close_at : missing_close[key] = true
           end
-          next
         end
+        next
       end
 
-      url_end = definition_list_url_end(text, i)
-      if url_end
-        i = url_end
-        next
+      if text[i] =~ /[A-Za-z]/ && (i == 0 || text[i - 1] !~ /[A-Za-z0-9]/)
+        url = text[i..-1][DEFINITION_LIST_URL]
+        if url
+          url = url.chomp(':')
+          unless url.empty?
+            i += url.size
+            next
+          end
+        else
+          i += 1 while i < text.length && text[i] =~ /[A-Za-z0-9+.-]/
+          next
+        end
       end
 
       return i if text[i] == ':'
@@ -476,72 +489,23 @@ class WikiBuffer
     nil
   end
 
-  def definition_list_tag_end(text, start)
-    nxt = text[start + 1]
-    return nil unless nxt && nxt =~ /[A-Za-z\/]/
-    i = start + 1
-    quote = nil
-    while i < text.length
-      char = text[i]
-      if quote
-        quote = nil if char == quote
-      elsif char == '"' || char == "'"
-        quote = char
-      elsif char == '>'
-        return i
-      elsif char == '<'
-        return nil
-      end
-      i += 1
-    end
-    nil
-  end
-
   def definition_list_close_end(text, start, name)
     depth = 1
     i = start
-    wanted = name.downcase
-    while i < text.length
-      if text[i] == '<'
-        tag_end = definition_list_tag_end(text, i)
-        if tag_end
-          tag = text[i..tag_end]
-          tag_name = tag[/\A<\/?\s*([A-Za-z][A-Za-z0-9:-]*)/, 1]
-          if tag_name && tag_name.downcase == wanted
-            if tag[1] == '/'
-              depth -= 1
-              return tag_end if depth == 0
-            elsif tag !~ /\/\s*>\z/
-              depth += 1
-            end
-          end
-          i = tag_end + 1
-          next
-        end
+    while (lt = text.index('<', i))
+      tag = text[lt..-1][DEFINITION_LIST_TAG]
+      i = tag ? lt + tag.size : lt + 1
+      next unless tag
+      tag_name = tag[/\A<\/?([A-Za-z][\w:-]*)/, 1]
+      next unless tag_name && tag_name.downcase == name
+      if tag[1] == '/'
+        depth -= 1
+        return i if depth == 0
+      elsif tag !~ /\/\s*>\z/ && tag_name !~ DEFINITION_LIST_VOID
+        depth += 1
       end
-      i += 1
     end
     nil
-  end
-
-  def definition_list_url_end(text, start)
-    return nil if start > 0 && text[start - 1] =~ /[A-Za-z0-9]/
-    i = start
-    return nil unless text[i] =~ /[A-Za-z]/
-    i += 1
-    i += 1 while i < text.length && text[i] =~ /[A-Za-z0-9+.-]/
-    if text[i, 3] == '://'
-      i += 3
-    elsif text[start, 7].downcase == 'mailto:' && text[start + 7] && text[start + 7] != ' '
-      i = start + 7
-    else
-      return nil
-    end
-    body = i
-    i += 1 while i < text.length && text[i] != ' ' && text[i] != "\t" && text[i] != '<'
-    return nil if i == body
-    i -= 1 if text[i - 1] == ':'
-    i
   end
 
   def list_tag_for(tag)
