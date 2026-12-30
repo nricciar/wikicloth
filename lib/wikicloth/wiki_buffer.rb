@@ -427,7 +427,15 @@ class WikiBuffer
 
     (@list_data + ['']).each do |l|
       if l =~ /^([#\*:;]+)\s*(.*)$/
-        process_line.call($1, $2)
+        pieces = $1
+        content = $2
+        colon = pieces[-1,1] == ';' ? definition_list_colon_index(content) : nil
+        if colon
+          process_line.call(pieces, content[0...colon].strip)
+          process_line.call(pieces[0..-2] + ':', content[(colon + 1)..-1].strip)
+        else
+          process_line.call(pieces, content)
+        end
       end
     end
     process_line.call('', '')
@@ -435,6 +443,96 @@ class WikiBuffer
     @list_data = []
     ret + "\n"
   end
+
+  # First colon that separates a definition term from its description.
+  # Colons inside links, urls, templates or html are left alone.
+  def definition_list_colon_index(content)
+    i = 0
+    tag_stack = []
+    while i < content.length
+      if content[i,4] == '<!--'
+        close = content.index('-->', i + 4)
+        i = close ? close + 3 : content.length
+        next
+      end
+
+      if content[i,1] == '<'
+        tag_end = html_tag_end(content, i)
+        tag = content[i..tag_end]
+        name = tag[/\A<\/?\s*([A-Za-z][A-Za-z0-9:-]*)/, 1]
+        if name
+          name = name.downcase
+          if tag[1,1] == '/'
+            tag_stack.pop if tag_stack[-1] == name
+          elsif tag !~ /\/\s*>\z/ && !VOID_HTML_TAGS.include?(name)
+            tag_stack << name
+          end
+        end
+        i = tag_end + 1
+        next
+      end
+
+      if tag_stack.empty?
+        if content[i,2] == '[['
+          close = content.index(']]', i + 2)
+          i = close ? close + 2 : content.length
+          next
+        elsif content[i,2] == '{{'
+          i = skip_nested_markup(content, i, '{{', '}}')
+          next
+        elsif content[i,1] == '['
+          close = content.index(']', i + 1)
+          i = close ? close + 1 : content.length
+          next
+        elsif content[i..-1] =~ /\A(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|mailto:)[^\s<]*/i
+          i += $&.length
+          next
+        elsif content[i,1] == ':'
+          return i
+        end
+      end
+
+      i += 1
+    end
+    nil
+  end
+
+  def html_tag_end(content, start)
+    i = start + 1
+    quote = nil
+    while i < content.length
+      char = content[i,1]
+      if quote
+        quote = nil if char == quote
+      elsif char == '"' || char == "'"
+        quote = char
+      elsif char == '>'
+        return i
+      end
+      i += 1
+    end
+    content.length - 1
+  end
+
+  def skip_nested_markup(content, start, open, close)
+    depth = 0
+    i = start
+    while i < content.length
+      if content[i, open.length] == open
+        depth += 1
+        i += open.length
+      elsif content[i, close.length] == close
+        depth -= 1
+        i += close.length
+        return i if depth == 0
+      else
+        i += 1
+      end
+    end
+    content.length
+  end
+
+  VOID_HTML_TAGS = ['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr']
 
   def list_tag_for(tag)
     case tag
