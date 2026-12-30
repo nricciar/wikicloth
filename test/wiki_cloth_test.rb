@@ -353,8 +353,10 @@ EOS
     wiki = WikiCloth::Parser.new(:data => data)
     data = wiki.to_html
     assert data !~ /href/
-    assert data !~ /\{/
-    assert data !~ /\]/
+    # The code before the blank line is kept, with wiki markup unexpanded.
+    assert data.include?("[[test]]")
+    assert data.include?("{{hello|world}}")
+    assert data.include?("@wiki.to_html")
   end
 
   test "auto pre at end of document" do
@@ -505,6 +507,16 @@ EOS
     wiki = WikiCloth::WikiCloth.new({:data => "__TOC__\n=A="})
     data = wiki.render
     assert data.include?("<table id=\"toc\" class=\"toc\" summary=\"Contents\"><tr><td>\n<div id=\"toctitle\"><h2>Table of Contents</h2></div>\n<ul><li><a href=\"#A\">A</a></li></ul>\n</td></tr></table>")
+  end
+
+  test "escaped block keeps first lines when code starts on the opening tag line" do
+    %w[pre code nowiki].each do |tag|
+      wiki = WikiCloth::Parser.new(:data => "<#{tag}>require 'rubygems'\nrequire 'rake'\n\nrequire 'bundler'</#{tag}>")
+      data = wiki.to_html
+      assert data.include?("require 'rubygems'"), "#{tag} dropped its first line: #{data.inspect}"
+      assert data.include?("require 'rake'"), "#{tag} dropped its second line: #{data.inspect}"
+      assert data.include?("require 'bundler'"), "#{tag} dropped the line after the blank line: #{data.inspect}"
+    end
   end
 
   test "pre at beginning" do

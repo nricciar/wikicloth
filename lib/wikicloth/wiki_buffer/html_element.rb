@@ -60,8 +60,10 @@ class WikiBuffer::HTMLElement < WikiBuffer
     end
 
     if ESCAPED_TAGS.include?(self.element_name)
-      # remove empty first line
-      self.element_content = $1 if self.element_content =~ /^\s*\n(.*)$/m
+      # Remove an empty first line only. Anchoring to the start of the
+      # string (\A, not ^) keeps content before a later blank line intact
+      # when the code starts on the same line as the opening tag.
+      self.element_content = self.element_content.sub(/\A[ \t]*\r?\n/, '')
       # entities were escaped character by character, put them back together
       self.element_content = self.element_content.gsub(/&amp;(?:&#35;(\d+|x\h+)|([a-z][a-z0-9]*))&#59;/i) { $1 ? "&##{$1};" : "&#{$2};" }
       # escape all html inside this element
