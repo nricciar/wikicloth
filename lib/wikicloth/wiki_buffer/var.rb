@@ -1,5 +1,5 @@
 require 'expression_parser'
-require 'digest/md5'
+require 'digest/sha2'
 require 'cgi'
 
 module WikiCloth
@@ -218,7 +218,7 @@ class WikiBuffer::Var < WikiBuffer
     end
 
     key_options = params[1..-1].collect { |p| p.is_a?(Hash) ? { :name => p[:name].strip, :value => p[:value].strip } : p.strip }
-    key_digest = Digest::MD5.hexdigest(key_options.sort {|x,y| (x.is_a?(Hash) ? x[:name] : x) <=> (y.is_a?(Hash) ? y[:name] : y) }.inspect)
+    key_digest = Digest::SHA256.hexdigest(key_options.sort {|x,y| (x.is_a?(Hash) ? x[:name] : x) <=> (y.is_a?(Hash) ? y[:name] : y) }.inspect)
 
     return Sanitizer.utf8(@options[:params][key]) if @options[:params].has_key?(key)
     # if we have a valid cache fragment use it

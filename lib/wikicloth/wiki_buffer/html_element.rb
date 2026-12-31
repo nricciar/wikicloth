@@ -76,7 +76,7 @@ class WikiBuffer::HTMLElement < WikiBuffer
     when "template"
       # only templates included by us, not a <template> tag in the page
       return escaped_element unless @options[:template_token] && self.get_param("__token") == @options[:template_token]
-      @options[:link_handler].cache({ :name => self.element_attributes["__name"], :content => self.element_content, :md5 => self.element_attributes["__hash"] })
+      @options[:link_handler].cache({ :name => self.element_attributes["__name"], :content => self.element_content, :sha256 => self.element_attributes["__hash"] })
       return self.element_content
     when "noinclude"
       return self.in_template? ? "" : self.element_content

@@ -29,6 +29,8 @@
 - `<math>` without blahtex results in `<span class="math">\(...\)</span>` for MathJax or KaTeX. The Google
   service used before no longer exists. `:math_formatter` has no effect.
 - `<source>` highlighted with pygments uses inline styles instead of a style element.
+- Template fragments are identified by a SHA256 digest instead of MD5. The `cache` handler gets it as `:sha256`,
+  `:md5` is gone, and fragments stored under the old digests are not found anymore.
 - `Math.eval` is gone.
 - The Lua extension (`<lua>` and `{{#luaexpr:}}`) is gone, along with its options and `String#addslashes`. The
   `rubyluabridge` gem it needed is not available anymore.
