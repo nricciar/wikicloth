@@ -42,4 +42,6 @@
 - Html and links in template arguments.
 - A link that is not closed at the end of the page is shown as text.
 - `{{#ifexpr:}}` uses the second branch if the expression is false or 0, it always used the first.
+- `<source>` with an unknown language, or without one, shows the code as plain text instead of an error.
+- Code before the first blank line in `<source>` is no longer lost.
 - `width` on images and table cells.

@@ -17,21 +17,23 @@ module WikiCloth
 
     # <source lang="language">source code</source>
     #
+    # Shown as plain text if the language is missing or unknown, or if there is
+    # no highlighter.
+    #
     element 'source', :skip_html => true, :run_globals => false do |buffer|
 
       highlight_path = @options[:highlight_path] || '/usr/bin/highlight'
       highlight_options = @options[:highlight_options] || '--inline-css'
 
-      content = buffer.element_content
-      content = $1 if content =~ /^\s*\n(.*)$/m
+      # without an empty first line
+      content = buffer.element_content.sub(/\A[ \t]*\r?\n/, '')
       error = nil
 
       lang = buffer.element_attributes['lang'].to_s.strip.downcase
 
-      if lang.empty?
-        error = I18n.t("lang attribute is required")
-      elsif !SourceExtension::VALID_LANGUAGES.include?(lang)
-        error = I18n.t("unknown lang", :lang => Sanitizer.escape(lang))
+      if !VALID_LANGUAGES.include?(lang) || !(defined?(Pygments) || File.exist?(highlight_path))
+        # quotes are escaped as well, '' is wiki markup
+        content = Sanitizer.escape(content).gsub("'", '&#39;')
       elsif defined?(Pygments)
         begin
           # inline styles, style elements do not survive the sanitizer
@@ -39,16 +41,13 @@ module WikiCloth
         rescue => err
           error = Sanitizer.escape(err.message)
         end
-      elsif File.exist?(highlight_path)
+      else
         begin
           highlight_options = Shellwords.split(highlight_options) unless highlight_options.is_a?(Array)
           content, _ = Open3.capture2(highlight_path, *highlight_options, '-f', '--syntax', lang, :stdin_data => "#{content}\n")
         rescue => err
           error = Sanitizer.escape(err.message)
         end
-      else
-        # quotes are escaped as well, '' is wiki markup
-        content = Sanitizer.escape(content).gsub("'", '&#39;')
       end
 
       if error.nil?

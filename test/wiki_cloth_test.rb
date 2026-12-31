@@ -135,6 +135,22 @@ class WikiClothTest < Test::Unit::TestCase
     assert wiki.to_html =~ /<pre>.*puts.*<\/pre>/m
   end
 
+  data("unknown" => ' lang="bash"', "empty" => ' lang=""', "missing" => "")
+  test "source tag shows the code without a known language" do |lang|
+    data = "<source#{lang}>echo \"$a\" < b && ''c'' [[d]] {{e}}</source>"
+    # the highlighter must not be used, it does not know the language either
+    html = WikiCloth::Parser.new(:data => data, :highlight_path => __FILE__).to_html
+    assert_equal ["echo \"$a\" < b && ''c'' [[d]] {{e}}"], Nokogiri::HTML5.fragment(html).css("pre").map(&:inner_html).map { |x| CGI.unescapeHTML(x) }
+    assert_no_match(/class="error"/, html)
+  end
+
+  test "source tag only drops an empty first line" do
+    { "a = 1\n\nb = 2" => "a = 1\n\nb = 2", "\n  a = 1\n\nb = 2" => "  a = 1\n\nb = 2" }.each do |code, expected|
+      html = WikiCloth::Parser.new(:data => "<source lang=\"ruby\">#{code}</source>", :highlight_path => "/nonexistent").to_html
+      assert html.include?("<pre>#{expected}</pre>"), html
+    end
+  end
+
   test "custom external_link handler with no link text" do
     wiki = WikiParser.new(:data => "[http://www.google.com]")
     assert wiki.to_html.include?("<a href=\"http://www.google.com\" target=\"_blank\" class=\"exlink\">")
