@@ -63,6 +63,13 @@ class WikiClothTest < Test::Unit::TestCase
     assert_equal "#Block Proposal", doc.at_css("a[href^='#']").text
   end
 
+  test "internal links ignore spaces around section names" do
+    wiki = WikiCloth::Parser.new(:data => "[[#Block Proposal |text]] [[# Block Proposal]]")
+    links = Nokogiri::HTML.fragment(wiki.to_html).css("a")
+    assert_equal ["#Block_Proposal", "#Block_Proposal"], links.map { |link| link["href"] }
+    assert_equal ["text", "# Block Proposal"], links.map(&:text)
+  end
+
   test "normalizing the fragment leaves the page name and link label alone" do
     wiki = WikiCloth::Parser.new(:data => "[[Other Page#Block  Proposal|read more]]")
     link = Nokogiri::HTML.fragment(wiki.to_html).at_css("a")
