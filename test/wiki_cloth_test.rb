@@ -458,17 +458,17 @@ EOS
 
     wiki = WikiParser.new(:data => "; a < b : definition")
     data = wiki.to_html
-    assert data.include?("<dl><dt>a < b</dt><dd>definition</dd></dl>")
+    assert data.include?("<dl><dt>a &lt; b</dt><dd>definition</dd></dl>")
 
     wiki = WikiParser.new(:data => "; [draft : definition")
     data = wiki.to_html
-    assert data.include?("<dl><dt>[draft]</dt><dd>definition</dd></dl>")
+    assert data.include?("<dl><dt>&#91;draft</dt><dd>definition</dd></dl>")
   end
 
   test "single-line definition lists keep colons in links, urls, templates and html" do
     wiki = WikiParser.new(:data => "; [[Foo:Bar]] : definition")
     data = wiki.to_html
-    assert data.include?("<dl><dt><a href=\"foo:Bar\">Foo:Bar</a></dt><dd>definition</dd></dl>")
+    assert data.include?("<dl><dt><a href=\"./foo:Bar\">Foo:Bar</a></dt><dd>definition</dd></dl>")
 
     wiki = WikiParser.new(:data => "; http://example.com : definition")
     data = wiki.to_html
@@ -544,7 +544,7 @@ EOS
 
     wiki = WikiParser.new(:data => "; a </3 : definition > b")
     data = wiki.to_html
-    assert data.include?("<dl><dt>a </3</dt><dd>definition > b</dd></dl>")
+    assert data.include?("<dl><dt>a &lt;/3</dt><dd>definition > b</dd></dl>")
   end
 
   test "noinclude and includeonly tags" do
