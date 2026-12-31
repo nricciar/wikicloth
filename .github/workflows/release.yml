@@ -1,0 +1,67 @@
+name: Release
+
+# Publishes the gem to RubyGems.org when a version tag is pushed, from any branch:
+#
+#   git tag v0.9.0 && git push origin v0.9.0
+#
+# RubyGems.org trusts this repository, this file name and the "release" environment, so
+# renaming any of them means updating the trusted publisher of the gem as well.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Tag matches version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compare tag with WikiCloth::VERSION
+        run: |
+          version=$(ruby -Ilib -rwikicloth/version -e 'print WikiCloth::VERSION')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+
+  test:
+    name: Ruby ${{ matrix.ruby }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        ruby: ["3.3", "3.4", "4.0"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+
+      - name: Run tests
+        run: bundle exec rake test
+
+  publish:
+    name: Publish to RubyGems.org
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # trusted publishing, used instead of an api key
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+
+      # runs `rake release`, which does not push anything to git because the tag exists already
+      - uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
