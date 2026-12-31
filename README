@@ -44,7 +44,7 @@ Most features of WikiCloth can be overriden as needed...
   class WikiParser < WikiCloth::Parser
 
     url_for do |page|
-      "javascript:alert('You clicked on: #{page}');"
+      "/wiki/#{page}"
     end
 
     link_attributes_for do |page|
@@ -56,6 +56,8 @@ Most features of WikiCloth can be overriden as needed...
     end
 
     external_link do |url,text|
+      # url is page content, escape it. text is html that is already rendered
+      url = WikiCloth::Sanitizer.escape(url)
       "<a href=\"#{url}\" target=\"_blank\" class=\"exlink\">#{text.blank? ? url : text}</a>"
     end
 

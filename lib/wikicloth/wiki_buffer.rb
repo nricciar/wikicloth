@@ -1,6 +1,19 @@
 module WikiCloth
 class WikiBuffer
 
+  HEADING = /^(={1,6})(.*?)\1/
+
+  # limits to keep a page from using up all cpu time and memory, each can be
+  # changed with an option of the same name in lower case
+  MAX_NESTING = 100
+  MAX_PAD_LENGTH = 500
+  MAX_EXPANSION_SIZE = 2 * 1024 * 1024
+
+  # Text after an unclosed tag, link, table, ... is parsed again at the end of
+  # the document. More characters than this, or a few times the size of the
+  # document, only happens if it is made to be slow.
+  REPARSE_LIMIT = 200_000
+
   def initialize(data="",options={})
     @options = options
     @options[:buffer] ||= self
@@ -17,7 +30,9 @@ class WikiBuffer
   end
 
   def debug
-    self.params[0].blank? ? self.class.to_s : self.params[0]
+    name = self.params[0]
+    name = name[:name] if name.is_a?(Hash)
+    name.blank? ? self.class.to_s : name
   end
 
   def run_globals?
@@ -36,8 +51,14 @@ class WikiBuffer
     false
   end
 
+  # Used at the end of the document: true if this buffer collects text and
+  # there is nothing in the text given that would end it
+  def stays_open?(text)
+    false
+  end
+
   def data
-    @data ||= ""
+    @data ||= +""
   end
 
   def params
@@ -89,12 +110,23 @@ class WikiBuffer
 
     if @buffers[-1].run_globals?
       # new html tag
-      if @check_new_tag == true && current_char =~ /([a-z])/ && !@buffers[-1].skip_html?
+      if @check_new_tag == true && current_char =~ /[a-z]/i && !@buffers[-1].skip_html?
         @buffers[-1].data.chop!
-        parent = @buffers[-1].element_name if @buffers[-1].class == WikiBuffer::HTMLElement
-        @buffers << WikiBuffer::HTMLElement.new("",@options,parent)
+        if nesting_limit_reached?
+          @buffers[-1].data << "&lt;"
+        else
+          parent = @buffers[-1].element_name if @buffers[-1].class == WikiBuffer::HTMLElement
+          @buffers << WikiBuffer::HTMLElement.new("",@options,parent)
+        end
       end
       @check_new_tag = current_char == '<' ? true : false
+
+      if nesting_limit_reached?
+        # escaped, or it would be tried again later
+        return false unless current_char == "[" || current_char == "{"
+        @buffers[-1].data << (current_char == "[" ? "&#91;" : "&#123;")
+        return true
+      end
 
       # global
       case
@@ -135,11 +167,24 @@ class WikiBuffer
     return if @buffers.size == 1
 
     if self.class == WikiBuffer
+      reparse = [REPARSE_LIMIT, @options[:document_size].to_i * 5].max
       while @buffers.size > 1
         @buffers[-1].eof()
         tmp = @buffers.pop
-        @buffers[-1].data += tmp.send("to_#{@options[:output]}")
-        unless tmp.data.blank?
+        append_rendered(tmp)
+        next if tmp.data.blank?
+        if @buffers[-1].stays_open?(tmp.data)
+          # The parent is not closed either and all markup in here has been
+          # parsed. Going through it again for every level would take forever.
+          @buffers[-1].data += tmp.data
+        elsif (reparse -= tmp.data.size) < 0
+          if @buffers.size > 1
+            @buffers[-1].data += tmp.data
+          else
+            # nothing in it can start something new
+            tmp.data.gsub(/[<\[{]/, '<' => '&lt;', '[' => '&#91;', '{' => '&#123;').each_char { |x| self.add_char(x) }
+          end
+        else
           tmp.data.each_char { |x| self.add_char(x) }
         end
       end
@@ -158,7 +203,7 @@ class WikiBuffer
         return self.new_char()
       when @buffers[-1].add_char(c) == false && self.class == WikiBuffer
         tmp = @buffers.pop
-        @buffers[-1].data += tmp.send("to_#{@options[:output]}")
+        append_rendered(tmp)
         # any data left in the buffer we feed into the parent
         unless tmp.data.nil?
           tmp.data.each_char { |x| self.add_char(x) }
@@ -168,10 +213,26 @@ class WikiBuffer
   end
 
   protected
+  def nesting_limit_reached?
+    @buffers.size > (@options[:max_nesting] || MAX_NESTING)
+  end
+
+  # add the output of a finished buffer to its parent
+  def append_rendered(buffer)
+    rendered = buffer.send("to_#{@options[:output]}").sub(/<\z/,"&lt;")
+    # a stray < must not turn what comes after it into a tag
+    @buffers[-1].data = @buffers[-1].data.chop + "&lt;" if @buffers[-1].data.end_with?("<")
+    @buffers[-1].data += rendered
+  end
+
   # only executed in the default state
   def new_char()
     case
     when current_char == "\n"
+      # Anything that is not a tag by now is just text. Has to be done before
+      # markup next to it is removed or replaced.
+      self.data.gsub!(/<(?![a-z\/]|!--)/i,"&lt;")
+
       # Underline, and Strikethrough
       if @options[:extended_markup] == true
         self.data.gsub!(/---([^-]+)---/,"<strike>\\1</strike>")
@@ -198,7 +259,7 @@ class WikiBuffer
       render_bold_italic()
 
       # Lists
-      tmp = ''
+      tmp = +''
       self.data.each_line do |line|
         if line =~ /^([#\*:;]+)/
           # Add current line to list data
@@ -213,9 +274,9 @@ class WikiBuffer
 
       # Headings
       is_heading = false
-      self.data.gsub!(/^([=]{1,6})\s*(.*?)\s*(\1)/) { |r|
+      self.data.gsub!(HEADING) { |r|
         is_heading = true
-        (@paragraph_open ? "</p>" : "") + gen_heading($1.length,$2)
+        (@paragraph_open ? "</p>" : "") + gen_heading($1.length,$2.strip)
       }
 
       self.data = self.data.auto_link
@@ -262,7 +323,7 @@ class WikiBuffer
     id = get_id_for(title.gsub(/\s+/,'_'))
     "<h#{hnum}>" + (@options[:noedit] == true ? "" :
       "<span class=\"editsection\">&#91;<a href=\"" + @options[:link_handler].section_link(id) +
-      "\" title=\"#{I18n.t('edit section', :name => title)}\">#{I18n.t('edit')}</a>&#93;</span> ") +
+      "\" title=\"#{I18n.t('edit section', :name => Sanitizer.text_only(title))}\">#{I18n.t('edit')}</a>&#93;</span> ") +
       "<a name=\"#{id}\"></a><span class=\"mw-headline\" id=\"#{id}\">#{title}</span></h#{hnum}>\n"
   end
 
@@ -295,7 +356,8 @@ class WikiBuffer
   end
 
   def data=(val)
-    @data = val
+    # literals can not be modified, data is
+    @data = val.nil? ? nil : +val
   end
 
   def current_char=(val)
@@ -390,7 +452,7 @@ class WikiBuffer
 
   def render_list_data()
 
-    ret = ""
+    ret = +""
     last = ""
 
     process_line = Proc.new do |pieces, content|
@@ -427,13 +489,85 @@ class WikiBuffer
 
     (@list_data + ['']).each do |l|
       if l =~ /^([#\*:;]+)\s*(.*)$/
-        process_line.call($1, $2)
+        pieces = $1
+        content = $2
+        colon = pieces[-1,1] == ';' ? definition_list_colon_index(content) : nil
+        if colon
+          process_line.call(pieces, content[0...colon].strip)
+          process_line.call(pieces[0..-2] + ':', content[(colon + 1)..-1].strip)
+        else
+          process_line.call(pieces, content)
+        end
       end
     end
     process_line.call('', '')
 
     @list_data = []
     ret + "\n"
+  end
+
+  # First colon that splits "; term : definition". Links and templates are
+  # already HTML here, and bare URLs are not autolinked yet. A plain "<",
+  # "</" plus a non-letter, a void tag, or an unmatched opener is text.
+  DEFINITION_LIST_TAG = /\G<\/?[A-Za-z](?:[^>"'<]|"[^"]*"|'[^']*')*>/
+  DEFINITION_LIST_URL = /\G(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|mailto:(?=\S))[^\s<]+/i
+  DEFINITION_LIST_VOID = /\A(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)\z/i
+
+  def definition_list_colon_index(text)
+    i = 0
+    missing_close = {}
+    while i < text.length
+      tag = text[i] == '<' ? text[i..-1][DEFINITION_LIST_TAG] : nil
+      if tag
+        i += tag.size
+        name = tag[/\A<\/?([A-Za-z][\w:-]*)/, 1]
+        if tag[1] != '/' && tag !~ /\/\s*>\z/ && name !~ DEFINITION_LIST_VOID
+          key = name.downcase
+          unless missing_close[key]
+            close_at = definition_list_close_end(text, i, key)
+            close_at ? i = close_at : missing_close[key] = true
+          end
+        end
+        next
+      end
+
+      if text[i] =~ /[A-Za-z]/ && (i == 0 || text[i - 1] !~ /[A-Za-z0-9]/)
+        url = text[i..-1][DEFINITION_LIST_URL]
+        if url
+          url = url.chomp(':')
+          unless url.empty?
+            i += url.size
+            next
+          end
+        else
+          i += 1 while i < text.length && text[i] =~ /[A-Za-z0-9+.-]/
+          next
+        end
+      end
+
+      return i if text[i] == ':'
+      i += 1
+    end
+    nil
+  end
+
+  def definition_list_close_end(text, start, name)
+    depth = 1
+    i = start
+    while (lt = text.index('<', i))
+      tag = text[lt..-1][DEFINITION_LIST_TAG]
+      i = tag ? lt + tag.size : lt + 1
+      next unless tag
+      tag_name = tag[/\A<\/?([A-Za-z][\w:-]*)/, 1]
+      next unless tag_name && tag_name.downcase == name
+      if tag[1] == '/'
+        depth -= 1
+        return i if depth == 0
+      elsif tag !~ /\/\s*>\z/ && tag_name !~ DEFINITION_LIST_VOID
+        depth += 1
+      end
+    end
+    nil
   end
 
   def list_tag_for(tag)

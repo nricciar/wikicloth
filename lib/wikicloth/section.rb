@@ -27,9 +27,9 @@ module WikiCloth
     end
 
     def title=(val)
-      if val =~ /^([=]{1,6})\s*(.*?)\s*(\1)/
+      if val =~ WikiBuffer::HEADING
         @depth = $1.length
-        @clean_title = $2
+        @clean_title = $2.strip
         @title = val
       else
         @depth = 1

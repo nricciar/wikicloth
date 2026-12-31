@@ -17,9 +17,11 @@ module WikiCloth
         ref = @options[:link_handler].references.last
       end
 
-      ref_id = (named_ref.nil? ? "" : "#{named_ref}_") + "#{@options[:link_handler].reference_index(ref)}-#{ref[:count]}"
-      cite_anchor = "#cite_note-" + (named_ref.nil? ? "" : "#{named_ref}_") + @options[:link_handler].reference_index(ref).to_s
-      group_label = buffer.get_attribute_by_name("group") ? "#{buffer.get_attribute_by_name("group")} " : ""
+      # same as the list, or the links between the two do not work
+      ref_name = named_ref.nil? ? "" : "#{named_ref.to_slug}_"
+      ref_id = ref_name + "#{@options[:link_handler].reference_index(ref)}-#{ref[:count]}"
+      cite_anchor = "#cite_note-" + ref_name + @options[:link_handler].reference_index(ref).to_s
+      group_label = buffer.get_attribute_by_name("group") ? "#{Sanitizer.escape(buffer.get_attribute_by_name("group"))} " : ""
       ref_link = "<a href=\"#{cite_anchor}\">#{@options[:link_handler].reference_index(ref)}</a>"
       ref[:count] += 1
 

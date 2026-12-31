@@ -1,29 +1,11 @@
-begin
-  require 'rinku'
-rescue LoadError
-  require 'twitter-text'
-  require 'nokogiri'
-  require 'htmlentities'
-end
+require 'nokogiri'
 
 READ_MODE = "r:UTF-8"
-
-module Math
-  def self.eval(expression)
-    allowed_characters = Regexp.escape('+-*/.() ')
-    safe_expression = expression.match(/[\d#{allowed_characters}]*/).to_s
-    Kernel.eval(safe_expression)
-  end
-end
 
 module ExtendedString
 
   def blank?
     respond_to?(:empty?) ? empty? : !self
-  end
-
-  def addslashes
-    self.gsub(/['"\\\x0]/,'\\\\\0');
   end
 
   def to_slug
@@ -36,22 +18,40 @@ module ExtendedString
     self.gsub(/[^\-_.!~*'()a-zA-Z\d]/) { |c| c.bytes.map { |b| "%%%02X" % b }.join }
   end
 
-  if defined? Rinku
-    def auto_link
-      Rinku.auto_link(to_s)
-    end
-  else
-    def auto_link
-      doc = Nokogiri::HTML::DocumentFragment.parse(to_s)
-      doc.xpath(".//text()").each do |node|
-        # skip text already inside a link, links can not be nested
-        next if node.ancestors.any? { |parent| parent.name == "a" }
-        autolink = Twitter::TwitterText::Autolink.auto_link_urls(node.to_s, :suppress_no_follow => true, :target_blank => false)
-        autolink = HTMLEntities.new.decode(autolink) if node.parent.name == "pre"
-        node.replace autolink
+  AUTO_LINK_URL = /\bhttps?:\/\/[^\s<>"]+/i
+
+  # link the http(s) urls found in the text of an html fragment
+  def auto_link
+    doc = Nokogiri::HTML::DocumentFragment.parse(to_s)
+    doc.xpath(".//text()").each do |node|
+      next unless node.text =~ AUTO_LINK_URL
+      # skip text already inside a link, links can not be nested
+      next if node.ancestors.any? { |parent| parent.name == "a" }
+      rest = node.text
+      while rest =~ AUTO_LINK_URL
+        before, url, rest = $`, $&, $'
+        # punctuation at the end belongs to the sentence, not the url
+        size = url.size
+        unbalanced = url.count(")") - url.count("(")
+        while (closing = url[size - 1] == ")") ? unbalanced > 0 : ".,;:!?']".include?(url[size - 1])
+          unbalanced -= 1 if closing
+          size -= 1
+        end
+        rest = url[size..-1] + rest
+        url = url[0, size]
+        node.add_previous_sibling(Nokogiri::XML::Text.new(before, doc.document)) unless before.empty?
+        if url =~ /\Ahttps?:\/\/[^\/]/i
+          link = Nokogiri::XML::Node.new("a", doc.document)
+          link["href"] = url
+          link.content = url
+          node.add_previous_sibling(link)
+        else
+          node.add_previous_sibling(Nokogiri::XML::Text.new(url, doc.document))
+        end
       end
-      doc.to_s
+      rest.empty? ? node.remove : node.content = rest
     end
+    doc.to_s
   end
 
   def last(n)

@@ -120,15 +120,9 @@ class WikiClothTest < Test::Unit::TestCase
     assert data.include?("<i>Mars goes around the Sun once in a Martian <b>year</b>, or 1.88 Earth <b>years</b>.</i>")
   end
 
-  test "google charts math tag" do
-    wiki = WikiParser.new(:data => "<math>1+1=2</math>", :math_formatter => :google)
-    data = wiki.to_html
-    assert data.include?("https://chart.googleapis.com/chart")
-  end
-
-  test "math tag escapes markup in google charts url" do
-    wiki = WikiParser.new(:data => "<math>1+1=2</math>", :math_formatter => :google)
-    assert wiki.to_html.include?("chl=1%2B1%3D2\"")
+  test "math tag without blahtex" do
+    wiki = WikiParser.new(:data => "<math>1+1=2</math>", :blahtex_path => "/nonexistent")
+    assert wiki.to_html.include?("<span class=\"math\">\\(1+1=2\\)</span>")
   end
 
   test "urlencode" do
@@ -139,6 +133,22 @@ class WikiClothTest < Test::Unit::TestCase
   test "source tag without a highlighter" do
     wiki = WikiCloth::Parser.new(:data => "<source lang=\"ruby\">puts 1</source>", :highlight_path => "/nonexistent")
     assert wiki.to_html =~ /<pre>.*puts.*<\/pre>/m
+  end
+
+  data("unknown" => ' lang="bash"', "empty" => ' lang=""', "missing" => "")
+  test "source tag shows the code without a known language" do |lang|
+    data = "<source#{lang}>echo \"$a\" < b && ''c'' [[d]] {{e}}</source>"
+    # the highlighter must not be used, it does not know the language either
+    html = WikiCloth::Parser.new(:data => data, :highlight_path => __FILE__).to_html
+    assert_equal ["echo \"$a\" < b && ''c'' [[d]] {{e}}"], Nokogiri::HTML5.fragment(html).css("pre").map(&:inner_html).map { |x| CGI.unescapeHTML(x) }
+    assert_no_match(/class="error"/, html)
+  end
+
+  test "source tag only drops an empty first line" do
+    { "a = 1\n\nb = 2" => "a = 1\n\nb = 2", "\n  a = 1\n\nb = 2" => "  a = 1\n\nb = 2" }.each do |code, expected|
+      html = WikiCloth::Parser.new(:data => "<source lang=\"ruby\">#{code}</source>", :highlight_path => "/nonexistent").to_html
+      assert html.include?("<pre>#{expected}</pre>"), html
+    end
   end
 
   test "custom external_link handler with no link text" do
@@ -175,6 +185,14 @@ class WikiClothTest < Test::Unit::TestCase
     wiki = WikiParser.new(:data => "{{plural:14/2-6|is|are}}")
     data = wiki.to_html
     assert data =~ /is/
+  end
+
+  test "ifexpr parser function" do
+    { "1 > 2" => "no", "2 > 1" => "yes", "1 < 2" => "yes", "2 = 2" => "yes", "2 != 2" => "no",
+      "0" => "no", "3 - 3" => "no", "5" => "yes", "nonsense" => "no", "" => "no" }.each do |expr,expected|
+      wiki = WikiParser.new(:data => "{{#ifexpr:#{expr}|yes|no}}\n")
+      assert_equal "<p>#{expected}</p>", wiki.to_html.strip, expr
+    end
   end
 
   test "parser functions on multiple lines" do
@@ -351,8 +369,10 @@ EOS
     wiki = WikiCloth::Parser.new(:data => data)
     data = wiki.to_html
     assert data !~ /href/
-    assert data !~ /\{/
-    assert data !~ /\]/
+    # The code before the blank line is kept, with wiki markup unexpanded.
+    assert data.include?("[[test]]")
+    assert data.include?("{{hello|world}}")
+    assert data.include?("@wiki.to_html")
   end
 
   test "auto pre at end of document" do
@@ -435,6 +455,114 @@ EOS
     assert data.include?("<dl><dt>definition term</dt><dd>definition data</dd></dl>")
   end
 
+  test "single-line definition lists" do
+    wiki = WikiParser.new(:data => "; term : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>term</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => ";term:definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>term</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; term :")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>term</dt><dd></dd></dl>")
+
+    wiki = WikiParser.new(:data => "; term : def : extra")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>term</dt><dd>def : extra</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; a < b : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>a &lt; b</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; [draft : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>&#91;draft</dt><dd>definition</dd></dl>")
+  end
+
+  test "single-line definition lists keep colons in links, urls, templates and html" do
+    wiki = WikiParser.new(:data => "; [[Foo:Bar]] : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><a href=\"./foo:Bar\">Foo:Bar</a></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; http://example.com : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>http://example.com</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; http://example.com: definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>http://example.com</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; http://example.com:8080/a:b : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>http://example.com:8080/a:b</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; mailto: definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>mailto</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; mailto:foo@example.com : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>mailto:foo@example.com</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; [http://example.com/a:b link] : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><a href=\"http://example.com/a:b\" target=\"_blank\" class=\"exlink\">link</a></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; {{lc:ABC}} : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>abc</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; <span title=\"a:b\">term</span> : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><span title=\"a:b\">term</span></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; <span>a:b</span> : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><span>a:b</span></dt><dd>definition</dd></dl>")
+  end
+
+  test "nested single-line definition lists" do
+    wiki = WikiParser.new(:data => "*; term : definition")
+    data = wiki.to_html
+    assert data.include?("<ul><li><dl><dt>term</dt><dd>definition</dd></dl></li></ul>")
+
+    wiki = WikiParser.new(:data => "*#; apple : fruits")
+    data = wiki.to_html
+    assert data.include?("<ul><li><ol><li><dl><dt>apple</dt><dd>fruits</dd></dl></li></ol></li></ul>")
+
+    wiki = WikiParser.new(:data => "*; apple : fruit\n*; banana : fruit")
+    data = wiki.to_html
+    assert data.include?("<ul><li><dl><dt>apple</dt><dd>fruit</dd><dt>banana</dt><dd>fruit</dd></dl></li></ul>")
+  end
+
+  test "single-line definition list edge cases" do
+    wiki = WikiParser.new(:data => "; term <br> : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>term <br /></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; <span>term : definition</span>")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><span>term : definition</span></dt></dl>")
+
+    wiki = WikiParser.new(:data => ";; term : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><dl><dt>term</dt><dd>definition</dd></dl></dt></dl>")
+
+    wiki = WikiParser.new(:data => "; : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; Foo: Bar\n: definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>Foo</dt><dd>Bar</dd><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; a </3 : definition > b")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>a &lt;/3</dt><dd>definition > b</dd></dl>")
+  end
+
   test "noinclude and includeonly tags" do
     wiki = WikiParser.new(:data => "<noinclude>main page</noinclude><includeonly>never seen</includeonly>{{noinclude}}\n")
     data = wiki.to_html
@@ -503,6 +631,16 @@ EOS
     wiki = WikiCloth::WikiCloth.new({:data => "__TOC__\n=A="})
     data = wiki.render
     assert data.include?("<table id=\"toc\" class=\"toc\" summary=\"Contents\"><tr><td>\n<div id=\"toctitle\"><h2>Table of Contents</h2></div>\n<ul><li><a href=\"#A\">A</a></li></ul>\n</td></tr></table>")
+  end
+
+  test "escaped block keeps first lines when code starts on the opening tag line" do
+    %w[pre code nowiki].each do |tag|
+      wiki = WikiCloth::Parser.new(:data => "<#{tag}>require 'rubygems'\nrequire 'rake'\n\nrequire 'bundler'</#{tag}>")
+      data = wiki.to_html
+      assert data.include?("require 'rubygems'"), "#{tag} dropped its first line: #{data.inspect}"
+      assert data.include?("require 'rake'"), "#{tag} dropped its second line: #{data.inspect}"
+      assert data.include?("require 'bundler'"), "#{tag} dropped the line after the blank line: #{data.inspect}"
+    end
   end
 
   test "pre at beginning" do

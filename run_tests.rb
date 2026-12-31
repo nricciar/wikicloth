@@ -13,7 +13,7 @@ class WikiParser < WikiCloth::Parser
   end
 
   url_for do |page|
-    "javascript:alert('You clicked on: #{page}');"
+    "/wiki/#{page}"
   end
 
   link_attributes_for do |page|

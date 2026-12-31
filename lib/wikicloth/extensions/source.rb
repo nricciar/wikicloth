@@ -3,6 +3,9 @@ begin
 rescue LoadError
 end
 
+require 'open3'
+require 'shellwords'
+
 module WikiCloth
   class SourceExtension < Extension
 
@@ -14,42 +17,43 @@ module WikiCloth
 
     # <source lang="language">source code</source>
     #
+    # Shown as plain text if the language is missing or unknown, or if there is
+    # no highlighter.
+    #
     element 'source', :skip_html => true, :run_globals => false do |buffer|
 
       highlight_path = @options[:highlight_path] || '/usr/bin/highlight'
       highlight_options = @options[:highlight_options] || '--inline-css'
 
-      content = buffer.element_content
-      content = $1 if content =~ /^\s*\n(.*)$/m
+      # without an empty first line
+      content = buffer.element_content.sub(/\A[ \t]*\r?\n/, '')
       error = nil
 
-      raise I18n.t("lang attribute is required") unless buffer.element_attributes.has_key?('lang')
-      raise I18n.t("unknown lang", :lang => buffer.element_attributes['lang'].downcase) unless SourceExtension::VALID_LANGUAGES.include?(buffer.element_attributes['lang'].downcase)
+      lang = buffer.element_attributes['lang'].to_s.strip.downcase
 
-      if defined?(Pygments)
-	begin
-	  content = "<style type=\"text/css\">\n#{Pygments.css}\n</style>\n"+Pygments.highlight(content, :lexer => buffer.element_attributes['lang'].downcase).gsub!('<pre>', '').gsub!('</pre>', '')
-	rescue => err
-	  error = "<span class=\"error\">#{err.message}</span>"
-	end
-      elsif File.exist?(highlight_path)
+      if !VALID_LANGUAGES.include?(lang) || !(defined?(Pygments) || File.exist?(highlight_path))
+        # quotes are escaped as well, '' is wiki markup
+        content = Sanitizer.escape(content).gsub("'", '&#39;')
+      elsif defined?(Pygments)
         begin
-          IO.popen("#{highlight_path} #{highlight_options} -f --syntax #{buffer.element_attributes['lang'].downcase}", "r+") do |io|
-            io.puts content
-            io.close_write
-            content = io.read
-          end
+          # inline styles, style elements do not survive the sanitizer
+          content = Pygments.highlight(content, :lexer => lang, :options => { :noclasses => true }).gsub(/<\/?pre[^>]*>/, '')
         rescue => err
-          error = "<span class=\"error\">#{err.message}</span>"
+          error = Sanitizer.escape(err.message)
         end
       else
-        content = content.gsub('<','&lt;').gsub('>','&gt;')
+        begin
+          highlight_options = Shellwords.split(highlight_options) unless highlight_options.is_a?(Array)
+          content, _ = Open3.capture2(highlight_path, *highlight_options, '-f', '--syntax', lang, :stdin_data => "#{content}\n")
+        rescue => err
+          error = Sanitizer.escape(err.message)
+        end
       end
 
       if error.nil?
         "<pre>#{content}</pre>"
       else
-        error
+        "<span class=\"error\">#{error}</span>"
       end
     end
 

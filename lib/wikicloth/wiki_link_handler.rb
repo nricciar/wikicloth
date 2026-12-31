@@ -51,11 +51,11 @@ class WikiLinkHandler < WikiNamespaces
         indices[section.depth] += 1
         c = section.depth - previous_depth
         c.times { ret += "<ul>" }
-        ret += "<li><a href=\"##{section.id}\">#{indices[0..section.depth].compact.join('.') + " " if toc_numbered}#{section.title}</a>"
+        ret += "<li><a href=\"##{section.id}\">#{indices[0..section.depth].compact.join('.') + " " if toc_numbered}#{Sanitizer.text_only(section.title)}</a>"
       elsif section.depth == previous_depth
         indices[section.depth] = 0 if indices[section.depth].nil?
         indices[section.depth] += 1
-        ret += "</li><li><a href=\"##{section.id}\">#{indices[0..section.depth].compact.join('.') + " " if toc_numbered}#{section.title}</a>"
+        ret += "</li><li><a href=\"##{section.id}\">#{indices[0..section.depth].compact.join('.') + " " if toc_numbered}#{Sanitizer.text_only(section.title)}</a>"
       else 
         indices[section.depth] = 0 if indices[section.depth].nil?
         indices[section.depth] += 1
@@ -63,7 +63,7 @@ class WikiLinkHandler < WikiNamespaces
         ret += "</li>" unless previous_depth == 1
         c = previous_depth - section.depth
         c.times { ret += "</ul>" }
-        ret += "<li><a href=\"##{section.id}\">#{indices[0..section.depth].compact.join('.') + " " if toc_numbered}#{section.title}</a>"
+        ret += "<li><a href=\"##{section.id}\">#{indices[0..section.depth].compact.join('.') + " " if toc_numbered}#{Sanitizer.text_only(section.title)}</a>"
       end
       previous_depth = section.depth
     end
@@ -128,11 +128,11 @@ class WikiLinkHandler < WikiNamespaces
   end
 
   def url_for(page)
-    "#{page}"
+    Sanitizer.safe_url("#{page}", @options || {})
   end
 
   def image_url_for(image)
-    "#{image}"
+    Sanitizer.safe_url("#{image}", @options || {})
   end
 
   def link_attributes_for(page)
@@ -173,7 +173,7 @@ class WikiLinkHandler < WikiNamespaces
 
   def link_for_resource(prefix, resource, options=[])
     ret = ""
-    prefix.downcase!
+    prefix = prefix.downcase
     case
     when (MEDIA_NAMESPACES+FILE_NAMESPACES).include?(prefix)
       ret += wiki_image(resource,options,prefix)
@@ -192,7 +192,7 @@ class WikiLinkHandler < WikiNamespaces
   def pipe_trick(page)
     t = page.split(":")
     t = t[1..-1] if t.size > 1
-    return t.join("").split(/[,(]/)[0]
+    return t.join("").split(/[,(]/)[0].to_s
   end
 
   # this code needs some work... lots of work
@@ -229,13 +229,14 @@ class WikiLinkHandler < WikiNamespaces
       css << "float:#{loc}" if ffloat == true
       css << "border:1px solid #000" if type == "border"
 
-      sane_title = title.nil? ? "" : title.gsub(/<\/?[^>]*>/, "")
+      sane_title = Sanitizer.text_only(title)
+      image_url = Sanitizer.escape(image_url_for(resource))
       if ["thumb","thumbnail","frame","miniatur"].include?(type)
         pre_img = '<div class="thumb t' + loc + '"><div class="thumbinner" style="width: ' + w.to_s +
-            'px;"><a href="' + url_for("#{prefix.capitalize}:#{resource}") + '" class="image" title="' + sane_title + '">'
+            'px;"><a href="' + Sanitizer.escape(url_for("#{prefix.capitalize}:#{resource}")) + '" class="image" title="' + sane_title + '">'
         post_img = '</a><div class="thumbcaption">' + title + '</div></div></div>'
       end
-      "#{pre_img}<img src=\"#{image_url_for(resource)}\" alt=\"#{sane_title}\" title=\"#{sane_title}\" style=\"#{css.join(";")}\" />#{post_img}"
+      "#{pre_img}<img src=\"#{image_url}\" alt=\"#{sane_title}\" title=\"#{sane_title}\" style=\"#{css.join(";")}\" />#{post_img}"
   end
 
   def elem
