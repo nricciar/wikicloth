@@ -55,6 +55,29 @@ class WikiClothTest < Test::Unit::TestCase
     assert data =~ /\>\s*README\s*\</
   end
 
+  test "internal link fragments match the generated section ids" do
+    wiki = WikiCloth::Parser.new(:data => "== Block Proposal ==\n[[#Block Proposal]]")
+    doc = Nokogiri::HTML.fragment(wiki.to_html)
+    assert_not_nil doc.at_css('[id="Block_Proposal"]')
+    assert_equal "#Block_Proposal", doc.at_css("a[href^='#']")["href"]
+    assert_equal "#Block Proposal", doc.at_css("a[href^='#']").text
+  end
+
+  test "internal links ignore spaces around section names" do
+    wiki = WikiCloth::Parser.new(:data => "[[#Block Proposal |text]] [[# Block Proposal]]")
+    links = Nokogiri::HTML.fragment(wiki.to_html).css("a")
+    assert_equal ["#Block_Proposal", "#Block_Proposal"], links.map { |link| link["href"] }
+    assert_equal ["text", "# Block Proposal"], links.map(&:text)
+  end
+
+  test "normalizing the fragment leaves the page name and link label alone" do
+    wiki = WikiCloth::Parser.new(:data => "[[Other Page#Block  Proposal|read more]]")
+    link = Nokogiri::HTML.fragment(wiki.to_html).at_css("a")
+    assert_equal "Other%20Page#Block_Proposal", link["href"]
+    assert_equal "read more", link.text
+    assert_equal ["Other Page#Block  Proposal"], wiki.internal_links
+  end
+
   test "autolinking keeps html entities intact" do
     wiki = WikiCloth::Parser.new(:data => "<div>&amp; &gt;</div><pre>&amp; &lt;</pre> https://github.com/repo/README.md &gt; &amp;")
     data = wiki.to_html
