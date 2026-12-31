@@ -128,7 +128,8 @@ class WikiLinkHandler < WikiNamespaces
   end
 
   def url_for(page)
-    Sanitizer.safe_url("#{page}", @options || {})
+    target, separator, fragment = page.to_s.partition("#")
+    Sanitizer.safe_url(target + separator + fragment.gsub(/\s+/, "_"), @options || {})
   end
 
   def image_url_for(image)
