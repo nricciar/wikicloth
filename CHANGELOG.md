@@ -30,6 +30,8 @@
   service used before no longer exists. `:math_formatter` has no effect.
 - `<source>` highlighted with pygments uses inline styles instead of a style element.
 - `Math.eval` is gone.
+- The Lua extension (`<lua>` and `{{#luaexpr:}}`) is gone, along with its options and `String#addslashes`. The
+  `rubyluabridge` gem it needed is not available anymore.
 
 ### Fixed
 

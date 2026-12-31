@@ -29,7 +29,4 @@ en:
   unable to parse mathml: "Unable to parse MathML: %{error}"
   blahtex binary not found: "%{path} binary not found"
   unknown function: "unknown function '%{function}'"
-  lua disabled: "Lua extension not configured"
-  max lines of code: "Maximum lines of code limit reached"
-  recursion limit reached: "Recursion limit reached"
   expansion limit reached: "Page expansion limit reached"
