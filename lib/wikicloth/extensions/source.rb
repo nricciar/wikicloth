@@ -3,6 +3,9 @@ begin
 rescue LoadError
 end
 
+require 'open3'
+require 'shellwords'
+
 module WikiCloth
   class SourceExtension < Extension
 
@@ -23,33 +26,35 @@ module WikiCloth
       content = $1 if content =~ /^\s*\n(.*)$/m
       error = nil
 
-      raise I18n.t("lang attribute is required") unless buffer.element_attributes.has_key?('lang')
-      raise I18n.t("unknown lang", :lang => buffer.element_attributes['lang'].downcase) unless SourceExtension::VALID_LANGUAGES.include?(buffer.element_attributes['lang'].downcase)
+      lang = buffer.element_attributes['lang'].to_s.strip.downcase
 
-      if defined?(Pygments)
-	begin
-	  content = "<style type=\"text/css\">\n#{Pygments.css}\n</style>\n"+Pygments.highlight(content, :lexer => buffer.element_attributes['lang'].downcase).gsub!('<pre>', '').gsub!('</pre>', '')
-	rescue => err
-	  error = "<span class=\"error\">#{err.message}</span>"
-	end
+      if lang.empty?
+        error = I18n.t("lang attribute is required")
+      elsif !SourceExtension::VALID_LANGUAGES.include?(lang)
+        error = I18n.t("unknown lang", :lang => Sanitizer.escape(lang))
+      elsif defined?(Pygments)
+        begin
+          # inline styles, style elements do not survive the sanitizer
+          content = Pygments.highlight(content, :lexer => lang, :options => { :noclasses => true }).gsub(/<\/?pre[^>]*>/, '')
+        rescue => err
+          error = Sanitizer.escape(err.message)
+        end
       elsif File.exist?(highlight_path)
         begin
-          IO.popen("#{highlight_path} #{highlight_options} -f --syntax #{buffer.element_attributes['lang'].downcase}", "r+") do |io|
-            io.puts content
-            io.close_write
-            content = io.read
-          end
+          highlight_options = Shellwords.split(highlight_options) unless highlight_options.is_a?(Array)
+          content, _ = Open3.capture2(highlight_path, *highlight_options, '-f', '--syntax', lang, :stdin_data => "#{content}\n")
         rescue => err
-          error = "<span class=\"error\">#{err.message}</span>"
+          error = Sanitizer.escape(err.message)
         end
       else
-        content = content.gsub('<','&lt;').gsub('>','&gt;')
+        # quotes are escaped as well, '' is wiki markup
+        content = Sanitizer.escape(content).gsub("'", '&#39;')
       end
 
       if error.nil?
         "<pre>#{content}</pre>"
       else
-        error
+        "<span class=\"error\">#{error}</span>"
       end
     end
 

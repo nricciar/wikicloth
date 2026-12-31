@@ -43,7 +43,7 @@ Most features of WikiCloth can be overriden as needed...
 <pre>  class WikiParser < WikiCloth::Parser
 
     url_for do |page|
-      "javascript:alert('You clicked on: #{page}');"
+      "/wiki/#{page}"
     end
 
     link_attributes_for do |page|
@@ -55,6 +55,8 @@ Most features of WikiCloth can be overriden as needed...
     end
 
     external_link do |url,text|
+      # url is page content, escape it. text is html that is already rendered
+      url = WikiCloth::Sanitizer.escape(url)
       "<a href=\"#{url}\" target=\"_blank\" class=\"exlink\">#{text.blank? ? url : text}</a>"
     end
 
@@ -70,3 +72,24 @@ Most features of WikiCloth can be overriden as needed...
   Hello world From Testing123 -- <a href="http://www.google.com" target="_blank" class="exlink">http://www.google.com</a>
   </p></pre>
 
+h2. Security
+
+The rendered html only contains elements, attributes and url protocols from an allowlist, everything else is shown as text. This includes html returned by your own handlers, so if they return something out of the ordinary allow it:
+
+<pre>  WikiCloth::Parser.new({
+    :data => "...",
+    :allowed_elements => ["iframe"],
+    :allowed_attributes => ["data-id"],
+    :allowed_protocols => ["skype"]
+  })</pre>
+
+These are added to the defaults and apply to page content as well. <code>:sanitize => false</code> turns the sanitizer off, only do that if you trust everyone who can edit a page.
+
+Math is rendered with blahtex if it is installed. If not the TeX markup is left in the page as <code>\( ... \)</code> for MathJax or KaTeX. Page authors control that markup, so with MathJax use its "safe extension":https://docs.mathjax.org/en/latest/options/safe.html.
+
+h3. Limits
+
+|_. Option |_. Default |_. |
+| <code>:max_nesting</code> | 100 | Tags, links, tables and templates inside each other |
+| <code>:max_expansion_size</code> | 2097152 | Bytes produced by templates, variables and functions in one page |
+| <code>:max_pad_length</code> | 500 | Width for <code>{{#pad:}}</code> |

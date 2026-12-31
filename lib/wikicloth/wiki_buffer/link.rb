@@ -12,15 +12,26 @@ class WikiBuffer::Link < WikiBuffer
     @internal_link ||= false
   end
 
+  def stays_open?(text)
+    !@checktrailing && !text.include?("]")
+  end
+
   def to_html
+    return "" if @unclosed
     link_handler = @options[:link_handler]
     unless self.internal_link || params[0].strip !~ /^\s*((([a-z]+):\/\/|mailto:)|[\?\/])(.*)/
-      if $1.downcase == "mailto:"
-	return link_handler.external_link("#{params[0]}".strip, $4)
+      protocol, address = $1, $4
+      # handlers put the url in an attribute
+      url = params[0].strip.gsub(/["<>]/) { |c| c.uri_escape }
+      if !Sanitizer.safe_url?(url, @options)
+        # not a link, leave it as text
+        return "[#{Sanitizer.escape(params[0])}#{" #{params.last}" if params.length > 1}]"
+      elsif protocol.downcase == "mailto:"
+        return link_handler.external_link(url, address)
       elsif params.length > 1
-	return link_handler.external_link("#{params[0]}".strip, params.last.strip)
+        return link_handler.external_link(url, params.last.strip)
       else
-	return link_handler.external_link("#{params[0]}".strip)
+        return link_handler.external_link(url)
       end
     else
       case
@@ -37,8 +48,17 @@ class WikiBuffer::Link < WikiBuffer
     end
   end
 
+  # The document ended before the link did. If it is only waiting to see if
+  # there are trailing letters it is fine, otherwise it is just text.
   def eof()
-    self.current_param = self.data
+    if @checktrailing
+      self.current_param = self.data
+      self.data = ""
+    else
+      @unclosed = true
+      bracket = self.internal_link ? "&#91;&#91;" : "&#91;"
+      self.data = bracket + (params[0..-2] + [self.data]).join(self.internal_link ? "|" : " ").gsub("[", "&#91;")
+    end
   end
 
   protected

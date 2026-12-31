@@ -1,11 +1,12 @@
 require 'builder'
-# if i18n gem loaded use it instead
-require File.join(File.expand_path(File.dirname(__FILE__)), "wikicloth", "i18n") unless defined?(I18n)
+require 'i18n'
+require 'securerandom'
 I18n::Backend::Simple.send(:include, I18n::Backend::Fallbacks) if defined?(I18n::Backend::Simple)
 I18n.load_path += Dir[File.join(File.expand_path(File.dirname(__FILE__)), "../lang/*.yml")].collect { |f| f }
 
 require File.join(File.expand_path(File.dirname(__FILE__)), "wikicloth", "version")
 require File.join(File.expand_path(File.dirname(__FILE__)), "wikicloth", "core_ext")
+require File.join(File.expand_path(File.dirname(__FILE__)), "wikicloth", "sanitizer")
 require File.join(File.expand_path(File.dirname(__FILE__)), "wikicloth", "namespaces")
 require File.join(File.expand_path(File.dirname(__FILE__)), "wikicloth", "extension")
 require File.join(File.expand_path(File.dirname(__FILE__)), "wikicloth", "section")
@@ -24,25 +25,24 @@ module WikiCloth
       self.options[:extensions] ||= []
       self.options[:link_handler] = opt[:link_handler] unless opt[:link_handler].nil?
       self.load(opt[:data],opt[:params]) unless opt[:data].nil?
-      @current_line = 1
-      @current_row = 0
     end
 
     def load(data,p={})
-      depth = 1
+      data = Sanitizer.utf8(data)
       count = 0
-      root = [self.sections]
+      # open sections as [heading level, list the sections are added to]
+      open_sections = [[1, self.sections]]
 
       # parse wiki document into sections
       data.each_line do |line|
-        if line =~ /^([=]{1,6})\s*(.*?)\s*(\1)/
-          root << root.last[-1].children if $1.length > depth
-          root.pop if $1.length < depth
-          depth = $1.length
-          root.last << Section.new(line, get_id_for($2.gsub(/\s+/,'_')))
+        if line =~ WikiBuffer::HEADING
+          level, title = $1.length, $2.strip
+          open_sections.pop while open_sections.last[0] > level && open_sections.size > 1
+          open_sections << [level, open_sections.last[1][-1].children] if level > open_sections.last[0]
+          open_sections.last[1] << Section.new(line, get_id_for(title.gsub(/\s+/,'_')))
           count += 1
         else
-          root.last[-1] << line
+          open_sections.last[1][-1] << line
         end
       end
 
@@ -60,42 +60,44 @@ module WikiCloth
     def render(opt={})
       self.options = { :noedit => false, :fast => true, :output => :html, :link_handler => self.link_handler, 
 	:params => self.params, :sections => self.sections }.merge(self.options).merge(opt)
+      # things that belong to a single render. params are copied because the
+      # document can change them, and they might be shared by the application
+      self.options.merge!(:params => (options[:params] || {}).dup, :buffer => nil, :expansion_size => 0, :expansion_limit_reached => false,
+        :template_token => SecureRandom.hex(16))
       self.options[:link_handler].params = options[:params]
 
       locale = self.options[:locale] || I18n.locale
+      locale = I18n.default_locale unless I18n.locale_available?(locale)
+      self.options[:locale] = locale if self.options[:locale]
 
       I18n.with_locale(locale) do
         data = self.sections.collect { |s| s.render(self.options) }.join
         data.gsub!(/<!--.*?-->/m,"")
         data << "\n" if data.last(1) != "\n"
         data << "garbage"
+        self.options[:document_size] = data.size
 
         buffer = WikiBuffer.new("",options)
 
-        begin
-          if self.options[:fast]
-            until data.empty?
-              case data
-              when /\A\w+/
-                data = $'
-                @current_row += $&.length
-                buffer.add_word($&)
-              when /\A[^\w]+(\w|)/m
-                data = $'
-                $&.each_char { |c| add_current_char(buffer,c) }
-              end
+        if self.options[:fast]
+          until data.empty?
+            case data
+            when /\A\w+/
+              data = $'
+              buffer.add_word($&)
+            when /\A[^\w]+(\w|)/m
+              data = $'
+              $&.each_char { |c| buffer.add_char(c) }
             end
-          else
-            data.each_char { |c| add_current_char(buffer,c) }
           end
-        rescue => err
-          debug_tree = buffer.buffers.collect { |b| b.debug }.join("-->")
-          puts I18n.t("unknown error on line", :line => @current_line, :row => @current_row, :tree => debug_tree)
-          raise err
+        else
+          data.each_char { |c| buffer.add_char(c) }
         end
 
         buffer.eof()
-        buffer.send("to_#{self.options[:output]}")
+        ret = buffer.send("to_#{self.options[:output]}")
+        ret += "\n<p class=\"error\">#{I18n.t('expansion limit reached')}</p>" if self.options[:expansion_limit_reached]
+        self.options[:output] == :html && self.options[:sanitize] != false ? Sanitizer.sanitize(ret, self.options) : ret
       end
     end
 
@@ -128,16 +130,6 @@ module WikiCloth
     end
 
     protected
-    def add_current_char(buffer,c)
-      if c == "\n"
-        @current_line += 1
-        @current_row = 1
-      else
-        @current_row += 1
-      end
-      buffer.add_char(c)
-    end
-
     def sections=(val)
       @sections = val
     end

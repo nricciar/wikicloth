@@ -1,5 +1,3 @@
-require 'rexml/document'
-
 module WikiCloth
 
 class WikiBuffer::HTMLElement < WikiBuffer
@@ -8,7 +6,8 @@ class WikiBuffer::HTMLElement < WikiBuffer
 	'small','blockquote','strong','pre','code','references','ol','li','ul','dd','dt','dl','center',
 	'h1','h2','h3','h4','h5','h6','p','table','tr','td','th','tbody','thead','tfoot','abbr','del','ins','em']
   ALLOWED_ATTRIBUTES = ['src','id','name','style','class','href','start','value','colspan','align','border',
-        'cellpadding','cellspacing','name','valign','color','rowspan','nowrap','title','rel','for']
+        'cellpadding','cellspacing','name','valign','color','rowspan','nowrap','title','rel','for',
+	'width','height','alt','bgcolor','summary','scope','lang','dir']
   ESCAPED_TAGS = [ 'nowiki','pre','code', 'tt' ]
   SHORT_TAGS = [ 'meta','br','hr']
   NO_NEED_TO_CLOSE = ['li','p'] + SHORT_TAGS
@@ -42,10 +41,16 @@ class WikiBuffer::HTMLElement < WikiBuffer
   end
 
   def run_globals?
-    return false if self.in_template? && self.element_name == "noinclude"
-    return false if !self.in_template? && self.element_name == "includeonly"
+    # called for every character, only look at the other buffers if needed
+    return !self.in_template? if self.element_name == "noinclude"
+    return self.in_template? if self.element_name == "includeonly"
     return Extension.run_globals?(self.element_name) if Extension.element_exists?(self.element_name)
     return DISABLE_GLOBALS_FOR.include?(self.element_name) ? false : true
+  end
+
+  # closing tags are never left in the text, they are taken out or escaped
+  def stays_open?(text)
+    @start_tag == 0
   end
 
   def to_html
@@ -59,6 +64,8 @@ class WikiBuffer::HTMLElement < WikiBuffer
       # string (\A, not ^) keeps content before a later blank line intact
       # when the code starts on the same line as the opening tag.
       self.element_content = self.element_content.sub(/\A[ \t]*\r?\n/, '')
+      # entities were escaped character by character, put them back together
+      self.element_content = self.element_content.gsub(/&amp;(?:&#35;(\d+|x\h+)|([a-z][a-z0-9]*))&#59;/i) { $1 ? "&##{$1};" : "&#{$2};" }
       # escape all html inside this element
       self.element_content = self.element_content.gsub('<','&lt;').gsub('>','&gt;')
       # hack to fix <code><nowiki> nested mess
@@ -67,6 +74,8 @@ class WikiBuffer::HTMLElement < WikiBuffer
 
     case self.element_name
     when "template"
+      # only templates included by us, not a <template> tag in the page
+      return escaped_element unless @options[:template_token] && self.get_param("__token") == @options[:template_token]
       @options[:link_handler].cache({ :name => self.element_attributes["__name"], :content => self.element_content, :md5 => self.element_attributes["__hash"] })
       return self.element_content
     when "noinclude"
@@ -76,7 +85,7 @@ class WikiBuffer::HTMLElement < WikiBuffer
     when "nowiki"
       return self.element_content
     when "a"
-      if self.element_attributes['href'] =~ /:\/\//
+      if self.element_attributes['href'] =~ /\A\s*[a-z][a-z0-9+.\-]*:\/\//i
         return @options[:link_handler].external_link(self.element_attributes['href'], self.element_content)
       elsif self.element_attributes['href'].nil? || self.element_attributes['href'] =~ /^\s*([\?\/])/
         # if a element has no href attribute, or href starts with / or ?
@@ -88,12 +97,8 @@ class WikiBuffer::HTMLElement < WikiBuffer
       end
     end
 
-    tmp = elem.tag!(self.element_name, self.element_attributes) { |x| x << self.element_content }
-    unless ALLOWED_ELEMENTS.include?(self.element_name)
-      tmp.gsub!(/[\-!\|&"\{\}\[\]]/) { |r| self.escape_char(r) }
-      return tmp.gsub('<', '&lt;').gsub('>', '&gt;')
-    end
-    tmp
+    return escaped_element unless ALLOWED_ELEMENTS.include?(self.element_name)
+    elem.tag!(self.element_name, self.element_attributes) { |x| x << self.element_content }
   end
 
   def get_attribute_by_name(name)
@@ -105,20 +110,29 @@ class WikiBuffer::HTMLElement < WikiBuffer
     attr = {}
     params.each { |p| attr[p[:name]] = p[:value] if p.kind_of?(Hash) }
     if ALLOWED_ELEMENTS.include?(self.element_name.strip.downcase)
-      attr.delete_if { |key,value| !ALLOWED_ATTRIBUTES.include?(key.strip) }
+      attr = attr.collect { |key,value| [key.strip.downcase, value] }.to_h
+      attr.delete_if { |key,value| !ALLOWED_ATTRIBUTES.include?(key) }
+      ['href','src'].each { |key| attr[key] = Sanitizer.safe_url(attr[key], @options) if attr.has_key?(key) }
+      attr['style'] = Sanitizer.safe_css(attr['style']) if attr.has_key?('style')
     end
     return attr
   end
 
   def element_name
-    @ename ||= ""
+    @ename ||= +""
   end
 
   def element_content
-    @econtent ||= ""
+    @econtent ||= +""
   end
 
   protected
+
+  # an element that is not allowed, shown as text
+  def escaped_element
+    tmp = elem.tag!(self.element_name, self.element_attributes) { |x| x << self.element_content }
+    tmp.gsub(/[\-!\|&"\{\}\[\]]/) { |r| self.escape_char(r) }.gsub('<', '&lt;').gsub('>', '&gt;')
+  end
 
   def escape_char(c)
     c = case c
