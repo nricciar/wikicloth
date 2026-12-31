@@ -437,6 +437,114 @@ EOS
     assert data.include?("<dl><dt>definition term</dt><dd>definition data</dd></dl>")
   end
 
+  test "single-line definition lists" do
+    wiki = WikiParser.new(:data => "; term : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>term</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => ";term:definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>term</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; term :")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>term</dt><dd></dd></dl>")
+
+    wiki = WikiParser.new(:data => "; term : def : extra")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>term</dt><dd>def : extra</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; a < b : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>a < b</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; [draft : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>[draft]</dt><dd>definition</dd></dl>")
+  end
+
+  test "single-line definition lists keep colons in links, urls, templates and html" do
+    wiki = WikiParser.new(:data => "; [[Foo:Bar]] : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><a href=\"foo:Bar\">Foo:Bar</a></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; http://example.com : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>http://example.com</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; http://example.com: definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>http://example.com</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; http://example.com:8080/a:b : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>http://example.com:8080/a:b</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; mailto: definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>mailto</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; mailto:foo@example.com : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>mailto:foo@example.com</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; [http://example.com/a:b link] : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><a href=\"http://example.com/a:b\" target=\"_blank\" class=\"exlink\">link</a></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; {{lc:ABC}} : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>abc</dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; <span title=\"a:b\">term</span> : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><span title=\"a:b\">term</span></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; <span>a:b</span> : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><span>a:b</span></dt><dd>definition</dd></dl>")
+  end
+
+  test "nested single-line definition lists" do
+    wiki = WikiParser.new(:data => "*; term : definition")
+    data = wiki.to_html
+    assert data.include?("<ul><li><dl><dt>term</dt><dd>definition</dd></dl></li></ul>")
+
+    wiki = WikiParser.new(:data => "*#; apple : fruits")
+    data = wiki.to_html
+    assert data.include?("<ul><li><ol><li><dl><dt>apple</dt><dd>fruits</dd></dl></li></ol></li></ul>")
+
+    wiki = WikiParser.new(:data => "*; apple : fruit\n*; banana : fruit")
+    data = wiki.to_html
+    assert data.include?("<ul><li><dl><dt>apple</dt><dd>fruit</dd><dt>banana</dt><dd>fruit</dd></dl></li></ul>")
+  end
+
+  test "single-line definition list edge cases" do
+    wiki = WikiParser.new(:data => "; term <br> : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>term <br /></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; <span>term : definition</span>")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><span>term : definition</span></dt></dl>")
+
+    wiki = WikiParser.new(:data => ";; term : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt><dl><dt>term</dt><dd>definition</dd></dl></dt></dl>")
+
+    wiki = WikiParser.new(:data => "; : definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt></dt><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; Foo: Bar\n: definition")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>Foo</dt><dd>Bar</dd><dd>definition</dd></dl>")
+
+    wiki = WikiParser.new(:data => "; a </3 : definition > b")
+    data = wiki.to_html
+    assert data.include?("<dl><dt>a </3</dt><dd>definition > b</dd></dl>")
+  end
+
   test "noinclude and includeonly tags" do
     wiki = WikiParser.new(:data => "<noinclude>main page</noinclude><includeonly>never seen</includeonly>{{noinclude}}\n")
     data = wiki.to_html
