@@ -227,7 +227,7 @@ class WikiBuffer::Var < WikiBuffer
     ret = Sanitizer.utf8(@options[:link_handler].include_resource(key,key_options)).gsub(/<!--.*?-->/m,"")
     count = 0
     tag_attr = key_options.collect { |p|
-      name, value = p.is_a?(Hash) ? [p[:name].gsub(/["'<>\/=]/,''), p[:value]] : [count += 1, p]
+      name, value = p.is_a?(Hash) ? [encode_name(p[:name].gsub(/["'<>\/=]/,'')), p[:value]] : [count += 1, p]
       "#{name}=\"#{encode_attribute(value)}\""
     }.join(" ")
 
@@ -238,6 +238,11 @@ class WikiBuffer::Var < WikiBuffer
 
   def encode_attribute(value)
     value.gsub(TEMPLATE_ATTRIBUTE_CHARS) { |c| "&##{c.ord};" }
+  end
+
+  # a space would end the name of an attribute
+  def encode_name(name)
+    name.gsub(' ', '&#32;')
   end
 
   # names of the templates we are in, outermost first
@@ -253,7 +258,7 @@ class WikiBuffer::Var < WikiBuffer
     return nil if name.strip == "__token"
     @options[:buffer].buffers.reverse.each do |b|
       next unless b.instance_of?(WikiBuffer::HTMLElement) && b.element_name == "template"
-      ret = b.get_param(name)
+      ret = b.get_param(encode_name(name.strip))
       return CGI.unescapeHTML(ret) unless ret.nil?
     end
     nil

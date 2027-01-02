@@ -20,6 +20,8 @@ class WikiParser < WikiCloth::Parser
       "hello world"
     when "testparams"
       "{{{def|hello world}}} {{{1}}} {{{test}}} {{{nested|{{{2}}}}}}"
+    when "spaceparams"
+      "{{{first name}}}, {{{first_name}}}, {{{ name }}}"
     when "moreparamtest"
       "{{{{{test|bla}}|wtf}}}"
     when "loop"
@@ -455,6 +457,11 @@ EOS
     wiki = WikiParser.new(:data => "{{moreparamtest|p=othervar|busted=whoo}}")
     data = wiki.to_html
     assert data =~ /whoo/
+  end
+
+  test "template params with spaces in the name" do
+    wiki = WikiParser.new(:data => "{{spaceparams|first_name=Bob|name=Lee|first name=Ann}}")
+    assert_equal "\n<p>Ann, Bob, Lee</p>", wiki.to_html
   end
   
   test "table spanning template" do
