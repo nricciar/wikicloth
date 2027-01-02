@@ -328,7 +328,7 @@ class WikiBuffer
   end
 
   def get_id_for(val)
-    val.gsub!(/[^A-Za-z0-9_]+/,'')
+    val.gsub!(/[^A-Za-z0-9_[:^ascii:]]+/,'')
     @idmap ||= {}
     @idmap[val] ||= 0
     @idmap[val] += 1

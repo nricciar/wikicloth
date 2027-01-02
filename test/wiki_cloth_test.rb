@@ -78,6 +78,36 @@ class WikiClothTest < Test::Unit::TestCase
     assert_equal ["Other Page#Block  Proposal"], wiki.internal_links
   end
 
+  test "headings keep their non-ascii characters in the section ids" do
+    wiki = WikiCloth::Parser.new(:data => "__TOC__\n== 日本語 ==\na\n== 英語 ==\nb\n== Über uns ==\nc\n== 「例」の見出し ==\nd\n== 日本語 ==\ne")
+    doc = Nokogiri::HTML.fragment(wiki.to_html)
+    ids = ["日本語", "英語", "Über_uns", "「例」の見出し", "日本語-2"]
+    assert_equal ids, doc.css(".mw-headline").map { |headline| headline["id"] }
+    assert_equal ids.map { |id| "##{id.uri_escape}" }, doc.css("#toc li a").map { |link| link["href"] }
+    assert_equal "== 英語 ==\nb\n", wiki.get_section("英語")
+  end
+
+  test "internal links match section ids with non-ascii characters" do
+    wiki = WikiCloth::Parser.new(:data => "== Über uns ==\n[[#Über uns]]\n== 「例」の見出し ==\n[[#「例」の見出し]]")
+    doc = Nokogiri::HTML.fragment(wiki.to_html)
+    ids = doc.css(".mw-headline").map { |headline| "##{headline["id"].uri_escape}" }
+    assert_equal ids, doc.css("p a").map { |link| link["href"] }
+  end
+
+  test "comments in headings are left out of the section ids" do
+    wiki = WikiCloth::Parser.new(:data => "__TOC__\n== Setup <!-- メモ --> ==\na")
+    doc = Nokogiri::HTML.fragment(wiki.to_html)
+    assert_equal "Setup", doc.at_css(".mw-headline")["id"]
+    assert_equal "#Setup", doc.at_css("#toc li a")["href"]
+    assert_equal "== Setup <!-- メモ --> ==\na", wiki.get_section("Setup")
+  end
+
+  test "ascii punctuation is still left out of the section ids" do
+    wiki = WikiCloth::Parser.new(:data => "== Q&A: what's new? (v1.2) ==\n== a-b_c ==")
+    doc = Nokogiri::HTML.fragment(wiki.to_html)
+    assert_equal ["QA_whats_new_v12", "ab_c"], doc.css(".mw-headline").map { |headline| headline["id"] }
+  end
+
   test "autolinking keeps html entities intact" do
     wiki = WikiCloth::Parser.new(:data => "<div>&amp; &gt;</div><pre>&amp; &lt;</pre> https://github.com/repo/README.md &gt; &amp;")
     data = wiki.to_html
