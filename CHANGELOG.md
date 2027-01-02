@@ -46,6 +46,7 @@
 - Links between a reference and the list work if its name has uppercase letters or spaces.
 - Automatic links with an `&` in the url.
 - Html and links in template arguments.
+- Template parameters with a space in the name: the value of `{{{first name}}}` ended up in `{{{name}}}`.
 - A link that is not closed at the end of the page is shown as text.
 - `{{#ifexpr:}}` uses the second branch if the expression is false or 0, it always used the first.
 - `<source>` with an unknown language, or without one, shows the code as plain text instead of an error.
