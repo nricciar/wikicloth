@@ -2,6 +2,8 @@ module WikiCloth
 class WikiBuffer
 
   HEADING = /^(={1,6})(.*?)\1/
+  # tags that bold, italic and links in a heading are rendered as
+  HEADING_MARKUP = /<\/?[abi](?:\s[^<>]*)?>/i
 
   # limits to keep a page from using up all cpu time and memory, each can be
   # changed with an option of the same name in lower case
@@ -320,7 +322,7 @@ class WikiBuffer
   end
 
   def gen_heading(hnum,title)
-    id = get_id_for(title.gsub(/\s+/,'_'))
+    id = get_id_for(title.gsub(HEADING_MARKUP,'').gsub(/\s+/,'_'))
     "<h#{hnum}>" + (@options[:noedit] == true ? "" :
       "<span class=\"editsection\">&#91;<a href=\"" + @options[:link_handler].section_link(id) +
       "\" title=\"#{I18n.t('edit section', :name => Sanitizer.text_only(title))}\">#{I18n.t('edit')}</a>&#93;</span> ") +

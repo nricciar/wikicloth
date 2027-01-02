@@ -33,6 +33,8 @@
   `:md5` is gone, and fragments stored under the old digests are not found anymore.
 - Section ids keep non-ascii characters: `Über uns` has the id `Über_uns` instead of `ber_uns`, and `What’s new` has
   `What’s_new`. Links to the old ids do not work anymore, and `section_link` gets the new ones unescaped.
+- Section ids leave out the markup of bold, italic and links: `'''Setup'''` has the id `Setup` instead of `bSetupb`,
+  and `[[Page|read more]]` has `read_more`.
 - `Math.eval` is gone.
 - The Lua extension (`<lua>` and `{{#luaexpr:}}`) is gone, along with its options and `String#addslashes`. The
   `rubyluabridge` gem it needed is not available anymore.
@@ -49,4 +51,5 @@
 - `<source>` with an unknown language, or without one, shows the code as plain text instead of an error.
 - Code before the first blank line in `<source>` is no longer lost.
 - The table of contents works for headings like `日本語`, and for headings with a comment.
+- The table of contents and the edit links work for headings with bold text, italic text or links.
 - `width` on images and table cells.

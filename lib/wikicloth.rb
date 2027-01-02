@@ -39,7 +39,7 @@ module WikiCloth
           level, title = $1.length, $2.gsub(/<!--.*?-->/,'').strip
           open_sections.pop while open_sections.last[0] > level && open_sections.size > 1
           open_sections << [level, open_sections.last[1][-1].children] if level > open_sections.last[0]
-          open_sections.last[1] << Section.new(line, get_id_for(title.gsub(/\s+/,'_')))
+          open_sections.last[1] << Section.new(line, get_id_for(heading_text(title).gsub(/\s+/,'_')))
           count += 1
         else
           open_sections.last[1][-1] << line
@@ -132,6 +132,19 @@ module WikiCloth
     protected
     def sections=(val)
       @sections = val
+    end
+
+    # Heading without the markup of links, and without bold and italic tags (the
+    # quotes are removed by get_id_for). WikiBuffer#gen_heading gets the rendered
+    # heading, both have to end up with the same id.
+    def heading_text(title)
+      title.gsub(/\[\[([^\[\]|]+)(?:\|([^\[\]|]*)[^\[\]]*)?\]\]/) {
+        page, label = $1, $2
+        label = WikiLinkHandler.new.send(:pipe_trick, page) if label && label.strip.empty?
+        (label || page).strip
+      }.gsub(/\[mailto:([^\s\[\]]+)[^\[\]]*\]/,'\1').
+        gsub(/\[((?:[a-z]+:\/\/|[?\/])[^\s\[\]]*) ([^\[\]]+)\]/) { Sanitizer.safe_url?($1, self.options) ? $2.strip : $& }.
+        gsub(WikiBuffer::HEADING_MARKUP,'')
     end
 
     def get_id_for(val)
