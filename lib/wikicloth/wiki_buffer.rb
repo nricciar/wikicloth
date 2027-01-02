@@ -102,9 +102,11 @@ class WikiBuffer
         # get the parser back on the right track
         "\n#{cc_temp}".each_char { |c| @buffers[-1].add_char(c) }
         return true
+      elsif @indent == @buffers[-1].object_id && current_char == " "
+        return true
       end
       if current_char == " " && @indent.nil? && ![WikiBuffer::HTMLElement,WikiBuffer::Var].include?(@buffers[-1].class)
-        "\n<pre> ".each_char { |c| @buffers[-1].add_char(c) }
+        "\n<pre>".each_char { |c| @buffers[-1].add_char(c) }
         @indent = @buffers[-1].object_id
         return true
       end

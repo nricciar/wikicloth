@@ -437,7 +437,7 @@ class WikiClothTest < Test::Unit::TestCase
     data = <<EOS 
 Now instead of calling WikiCloth::Parser directly call your new class.
 
-<pre>  @wiki = WikiParser.new({
+<pre> @wiki = WikiParser.new({
     :params => { "PAGENAME" => "Testing123" },
     :data => "[[test]] {{hello|world}} From {{ PAGENAME }} -- [www.google.com]"
   })
@@ -701,13 +701,13 @@ EOS
   test "pre trailing newlines" do
     wiki = WikiCloth::WikiCloth.new({:data => "A\n B\n\n\n\nC"})
     data = wiki.render
-    assert_equal data, "\n<p>A\n</p>\n<p><pre> B\n</pre>\n</p>\n\n\n\n<p>C</p>"
+    assert_equal data, "\n<p>A\n</p>\n<p><pre>B\n</pre>\n</p>\n\n\n\n<p>C</p>"
   end
 
   test "pre at eof" do
     wiki = WikiCloth::WikiCloth.new({:data => "A\n B\n"})
     data = wiki.render
-    assert_equal data, "\n<p>A\n</p>\n<p><pre> B\n</pre>\n</p>"
+    assert_equal data, "\n<p>A\n</p>\n<p><pre>B\n</pre>\n</p>"
   end
 
   test "empty item in toc" do
@@ -729,7 +729,7 @@ EOS
   test "pre at beginning" do
     wiki = WikiCloth::WikiCloth.new({:data => " A"})
     data = wiki.render
-    assert_equal data, "\n\n<p><pre> A\n</pre>\n</p>"
+    assert_equal data, "\n\n<p><pre>A\n</pre>\n</p>"
   end
 
   test "toc declared as list" do
