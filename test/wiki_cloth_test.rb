@@ -108,6 +108,29 @@ class WikiClothTest < Test::Unit::TestCase
     assert_equal ["QA_whats_new_v12", "ab_c"], doc.css(".mw-headline").map { |headline| headline["id"] }
   end
 
+  test "formatting and links in headings are left out of the section ids" do
+    headings = {
+      "'''Bold''' and ''italic''" => "Bold_and_italic",
+      "[[Page]]" => "Page",
+      "[[Page|read more]]" => "read_more",
+      "'''[[Page| label ]]'''s" => "labels",
+      "[http://example.com/a?b=1&c=2 the site]" => "the_site",
+      "[http://example.com]" => "httpexamplecom",
+      "[mailto:me@example.com mail]" => "meexamplecom",
+      "'''日本語'''" => "日本語",
+      "Bold and italic" => "Bold_and_italic-2",
+      "[[Help:Setup (Linux)|]]" => "Setup",
+      "Setup" => "Setup-2",
+      "[javascript://x y]" => "javascriptx_y",
+      "<code>foo</code> [bar]" => "codefoocode_bar"
+    }
+    wiki = WikiCloth::Parser.new(:data => "__TOC__\n" + headings.keys.map { |heading| "== #{heading} ==\n" }.join)
+    doc = Nokogiri::HTML.fragment(wiki.to_html)
+    assert_equal headings.values, doc.css(".mw-headline").map { |headline| headline["id"] }
+    assert_equal headings.values.map { |id| "##{id.uri_escape}" }, doc.css("#toc li a").map { |link| link["href"] }
+    assert_equal "== [[Page|read more]] ==\n", wiki.get_section("read_more")
+  end
+
   test "autolinking keeps html entities intact" do
     wiki = WikiCloth::Parser.new(:data => "<div>&amp; &gt;</div><pre>&amp; &lt;</pre> https://github.com/repo/README.md &gt; &amp;")
     data = wiki.to_html
