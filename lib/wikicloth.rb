@@ -36,7 +36,7 @@ module WikiCloth
       # parse wiki document into sections
       data.each_line do |line|
         if line =~ WikiBuffer::HEADING
-          level, title = $1.length, $2.strip
+          level, title = $1.length, $2.gsub(/<!--.*?-->/,'').strip
           open_sections.pop while open_sections.last[0] > level && open_sections.size > 1
           open_sections << [level, open_sections.last[1][-1].children] if level > open_sections.last[0]
           open_sections.last[1] << Section.new(line, get_id_for(title.gsub(/\s+/,'_')))
@@ -135,7 +135,7 @@ module WikiCloth
     end
 
     def get_id_for(val)
-      val.gsub!(/[^A-Za-z0-9_]+/,'')
+      val.gsub!(/[^A-Za-z0-9_[:^ascii:]]+/,'')
       @idmap ||= {}
       @idmap[val] ||= 0
       @idmap[val] += 1
